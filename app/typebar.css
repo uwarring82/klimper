@@ -1,0 +1,18 @@
+/* Overlay coordinates are relative to the 1000 × 666⅔ machine photograph. */
+.machine .typebar {
+  position: absolute;
+  left: 26.4%;
+  top: 10.5%;
+  width: 50%;
+  height: 39%;
+  z-index: 6;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: visible;
+}
+.machine .typebar [data-lever] {
+  filter: drop-shadow(1.7px 2.4px 1.1px rgb(15 8 4 / .65));
+}
+@media (prefers-reduced-motion: reduce) {
+  .machine .typebar { display: none; }
+}

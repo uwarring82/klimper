@@ -7,6 +7,7 @@ export type Sheet = {
   id:string
   rev:number
   body:string
+  ink?:string|null
   cover?:Cover|null
   title:string
   archived:boolean
@@ -20,7 +21,8 @@ export type Sheet = {
 export const blank = (): Sheet => ({id:crypto.randomUUID(),rev:0,body:'',title:'',archived:false,updated:Date.now()})
 export const nameOf = (s:Sheet) => s.title || s.body.trim().split('\n')[0].trim().slice(0,68) || 'Ohne Titel'
 export const byTime = (a:Sheet,b:Sheet)=> b.updated-a.updated
-const same = (a:Sheet,b:Sheet)=>a.body===b.body && a.title===b.title && a.archived===b.archived && sameCover(a.cover,b.cover)
+const same = (a:Sheet,b:Sheet)=>a.body===b.body && (a.ink??null)===(b.ink??null) &&
+  a.title===b.title && a.archived===b.archived && sameCover(a.cover,b.cover)
 export function readPref(name:string) { try{return localStorage.getItem('klimper:'+name)}catch{return null} }
 export function pref(name:string,value:string){try{localStorage.setItem('klimper:'+name,value)}catch{}}
 
@@ -112,10 +114,12 @@ export class Shelf {
     this.active=(s && this.docs.get(s.id))||blank()
     this.update()
   }
-  change(fields: Partial<Pick<Sheet,'body'|'title'|'archived'|'cover'>>, sheet=this.active){
+  change(fields: Partial<Pick<Sheet,'body'|'ink'|'title'|'archived'|'cover'>>, sheet=this.active){
     this.edited=true
     const base=this.docs.get(sheet.id)??sheet
     const next={...base,...fields,updated:Date.now(),rejected:false,dirty:this.cloud,draft:base.draft||crypto.randomUUID()}
+    // A replacement manuscript without a new ribbon track must not inherit unrelated marks.
+    if(next.body!==base.body && fields.ink===undefined)next.ink=null
     if(!this.cloud){
       // A second offline window may have saved the same file while this one was idle.
       try {

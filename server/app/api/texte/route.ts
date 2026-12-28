@@ -11,6 +11,7 @@ function reply(body: unknown, status=200) { return Response.json(body,{status,he
 const write = z.object({
   id: z.string().uuid(),
   body: z.string().max(250000),
+  ink: z.string().max(250000).regex(/^[0-9]*$/).nullable().optional(),
   title: z.string().max(120),
   rev: z.number().int().min(0).max(2147483646),
   archived: z.boolean(),
@@ -21,8 +22,8 @@ const write = z.object({
     typeface:z.number().int().min(0).max(2),
     frame:z.number().int().min(0).max(2)
   }).nullable().optional()
-})
-const projection = { id:stories.id, rev:stories.rev, updated:stories.updated, body:stories.body, title:stories.title, archived:stories.archived, cover:stories.cover }
+}).refine(({ink,body})=>ink==null || ink.length===body.length,{path:['ink']})
+const projection = { id:stories.id, rev:stories.rev, updated:stories.updated, body:stories.body, ink:stories.ink, title:stories.title, archived:stories.archived, cover:stories.cover }
 export async function GET(){
   const user = await owner()
   if(!user) return reply({},401)
@@ -35,8 +36,8 @@ export async function POST(request:Request) {
   if(request.headers.get('sec-fetch-site')==='cross-site' || request.headers.get('content-type')?.split(';')[0]!=='application/json') return reply({},403)
   const parsed = write.safeParse(await request.json().catch(()=>null))
   if(!parsed.success) return reply({},400)
-  const {id,rev,body,title,archived,cover} = parsed.data
-  const values = {body,title,archived,cover,rev:rev+1,updated:Date.now()}
+  const {id,rev,body,ink=null,title,archived,cover} = parsed.data
+  const values = {body,ink,title,archived,cover,rev:rev+1,updated:Date.now()}
   const db = getDb()
   const match=and(eq(stories.id,id),eq(stories.owner,user))
   // Check and write in the same SQL statement, so races can't overwrite another device.
@@ -45,6 +46,7 @@ export async function POST(request:Request) {
     : await db.update(stories).set(values).where(and(match,eq(stories.rev,rev))).returning(projection)
   if(saved) return reply(saved)
   const [current]=await db.select(projection).from(stories).where(match)
-  if(current && current.body===body && current.title===title && current.archived===archived && (cover===undefined || sameCover(current.cover,cover))) return reply(current)
+  if(current && current.body===body && (current.ink??null)===ink &&
+    current.title===title && current.archived===archived && (cover===undefined || sameCover(current.cover,cover))) return reply(current)
   return reply(current??null,409)
 }

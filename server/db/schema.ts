@@ -5,6 +5,7 @@ export const stories = sqliteTable('stories', {
   owner: text('owner').notNull(),
   id: text('id').notNull(),
   body: text('body').notNull(),
+  ink: text('ink'),
   title: text('title').notNull().default(''),
   cover: text('cover', {mode:'json'}).$type<Cover>(),
   rev: integer('rev').notNull(),

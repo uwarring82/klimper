@@ -6,12 +6,15 @@ import Machine, { strike, type Stroke } from './Machine'
 import Books from './Books'
 import Plane from './Plane'
 import { attachCarriage } from './carriage'
+import { impact, amendInk } from './impression'
+import { strikeBar } from './Typebar'
 
 const empty:Sheet={id:'start',body:'',title:'',updated:0,rev:0,archived:false}
 const formatTime=new Intl.DateTimeFormat('de-DE',{day:'numeric', month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})
 type Panel='list'|'more'|'status'|'name'|'books'|'design'|null
 const maxChars=250000
 const status={
+  temporary:{icon:CloudOff,label:'Ohne Speichern'},
   loading:{icon:LoaderCircle,label:'Lade Texte …'},
   error:{icon:CircleAlert,label:'Nicht gespeichert'},
   local:{icon:HardDrive,label:'Auf diesem Gerät'},
@@ -26,7 +29,7 @@ function exportTxt(s:Sheet){
   document.body.appendChild(link);link.click();link.remove()
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
-export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
+export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:boolean,temporary?:boolean}) {
   const storage=useRef<Shelf|null>(null)
   const editor=useRef<HTMLTextAreaElement>(null)
   const dialog=useRef<HTMLDialogElement>(null)
@@ -38,6 +41,8 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
   const [panel,setPanel]=useState<Panel>(null)
   const [archive,setArchive]=useState(false)
   const [zoom,setZoom]=useState(0)
+  const [strength,setStrength]=useState(1)
+  const sensor=useRef<number|undefined>(undefined)
   const [mode,setMode]=useState<'normal'|'keys'|'focus'>('normal')
   const [soft,setSoft]=useState(false)
   const [shift,setShift]=useState(false)
@@ -47,7 +52,7 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
   const [feed,setFeed]=useState(false)
   const shelf=storage.current
   const story=shelf?.active||empty
-  const state=shelf?.state||'loading'
+  const state=temporary?'temporary':shelf?.state||'loading'
   const {icon:StatusIcon,label}=status[state]
   const words=panel==='more'?(story.body.match(/\S+/gu)||[]).length:0
   const openKeys=mode==='keys'
@@ -62,6 +67,12 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
     audible.current=readPref('klang')!=='nein'
     setSound(audible.current)
     setZoom(Math.min(3,Math.max(-1,Number(readPref('groesse'))||0)))
+    const setting=readPref('anschlag')
+    if(setting==='0'||setting==='2')setStrength(Number(setting))
+    // A history navigation can restore an entire DOM and JS heap from bfcache.
+    function restored(e:PageTransitionEvent){
+      if(temporary && e.persisted)window.location.reload()
+    }
     const flush=()=>void book.flush(true)
     const refresh=()=>void book.refresh()
     const visible=()=>document.hidden?flush():refresh()
@@ -69,14 +80,16 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
     window.addEventListener('focus',refresh)
     document.addEventListener('visibilitychange',visible)
     window.addEventListener('pagehide',flush)
+    window.addEventListener('pageshow',restored)
     return ()=>{
       book.stop()
       window.removeEventListener('online',refresh)
       window.removeEventListener('focus',refresh)
       document.removeEventListener('visibilitychange',visible)
       window.removeEventListener('pagehide',flush)
+      window.removeEventListener('pageshow',restored)
     }
-  },[scope,cloud])
+  },[scope,cloud,temporary])
   useEffect(()=>{
     const viewport=window.visualViewport
     let largest=window.innerHeight
@@ -125,7 +138,7 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
     if(desktop()&&!dialog.current?.open)field.focus({preventScroll:true})
     field.setSelectionRange(field.value.length,field.value.length)
     field.scrollTop=field.scrollHeight
-    const action=attachCarriage(field,()=>{if(audible.current)window.Klang?.bell()})
+    const action=attachCarriage(field,()=>{if(audible.current)window.Klang?.bell()},()=>storage.current?.active.ink)
     carriage.current=action
     return ()=>{action.dispose();carriage.current=null}
   },[story.id])
@@ -141,7 +154,7 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
       if(dialog.current?.open || e.isComposing)return
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){
         e.preventDefault();void storage.current?.flush()
-        if(storage.current?.state==='error')setPanel('status')
+        if(temporary||storage.current?.state==='error')setPanel('status')
         return
       }
       if(e.key==='Escape'){setMode('normal');return}
@@ -189,34 +202,31 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
     if(next){window.Klang?.unlock();window.Klang?.key('letter')}else window.Klang?.stop()
     focusPaper()
   }
-  function tap(kind:Stroke,char:string){
-    if(sound)window.Klang?.key(kind)
+  function tap(kind:Stroke,char:string,power=.55){
+    if(sound)window.Klang?.key(kind,power,char)
     strike(char)
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-    if(!reduced && kind==='letter'){
-      const hammer=document.querySelector<HTMLElement>('.hammer')
-      if(hammer) {
-        const angle=(Math.random()-.5)*68
-        hammer.getAnimations().forEach(a=>a.cancel())
-        hammer.animate([{transform:'rotate('+angle+'deg) scaleY(.18)',opacity:0},{transform:'rotate(0) scaleY(1)',opacity:.9,offset:.34},{transform:'rotate('+angle+'deg) scaleY(.22)',opacity:0}],{duration:120})
-      }
-    }
+    if(kind==='letter')strikeBar(char,power)
   }
   function onWrite(e:FormEvent<HTMLTextAreaElement>){
     const el=e.currentTarget, native=e.nativeEvent as InputEvent
-    const body=el.value
+    const body=el.value, book=storage.current
+    if(!book)return
     if(body.length>=maxChars)setMessage('Das Blatt ist voll. Öffne ein neues Blatt zum Weiterschreiben.')
-    storage.current?.change({body})
     const silent=!!native.isComposing || /Paste|Drop|history|delete/i.test(native.inputType) || (native.data?.length??0)>2
-    const advance=carriage.current?.move(!silent)
-    if(silent&&!native.inputType?.startsWith('delete'))return
     const erased=native.inputType?.startsWith('delete')||false
-    const ch=erased?'⌫':body[el.selectionStart-1]||''
-    tap(erased?'backspace':ch==='\n'?'return':ch===' '?'space':'letter',ch)
+    const ch=erased?'⌫':native.data||body[el.selectionStart-1]||''
+    const kind=erased?'backspace':ch==='\n'?'return':/^\s+$/.test(ch)?'space':'letter'
+    const power=impact(strength,sensor.current)
+    const stamp=!silent && kind==='letter'
+    const ink=amendInk(book.active.body,book.active.ink,body,el.selectionStart,stamp?power:undefined)
+    book.change({body,ink})
+    const advance=carriage.current?.move(!silent,false,stamp?56-14*power:0)
+    if(silent&&!erased)return
+    tap(kind,ch,power)
     if(advance && ch!=='\n' && sound)window.Klang?.key('return')
     if(el.selectionStart===body.length)el.scrollTop=el.scrollHeight
   }
-  function keyPress(key:string){
+  function keyPress(key:string,pressure?:number){
     const el=editor.current
     if(!el || !shelf)return
     if(sound)window.Klang?.unlock()
@@ -233,6 +243,7 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
     const before=el.value
     const range=[el.selectionStart,el.selectionEnd]
     if(key==='⌫' && el.selectionEnd===0){tap('backspace','⌫');return}
+    sensor.current=pressure
     try{document.execCommand(key==='⌫'?'delete':'insertText',false,key==='⌫'?'':val)}catch{}
     if(el.value===before && el.selectionStart===range[0] && el.selectionEnd===range[1] && before===shelf.active.body){
       const a=el.selectionStart,b=el.selectionEnd
@@ -240,6 +251,7 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
       el.setRangeText(key==='⌫'?'':val,Math.max(0,start),b,'end')
       el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:key==='⌫'?'deleteContentBackward':'insertText'}))
     }
+    sensor.current=undefined
     if(el.selectionStart===el.value.length)el.scrollTop=el.scrollHeight
     setShift(false)
   }
@@ -253,7 +265,8 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
   function keys(){setMode(openKeys?'normal':'keys');focusPaper()}
   function toggleFocus(){setMode(mode==='focus'?'normal':'focus');focusPaper()}
   function print(){closePanel();setTimeout(()=>window.print(),120)}
-  const hint=state==='error'?'Mindestens ein Text konnte nicht vollständig gesichert werden. Lade die betroffenen Texte als Datei herunter, bevor du dieses Fenster schließt.':
+  const hint=temporary?'Hier kannst du ausprobieren, schreiben und Bücher gestalten. Beim Neuladen oder Schließen verschwinden deine Texte und Einbände. Klimper überträgt deine Eingaben nicht. Wenn du etwas behalten möchtest, kannst du es vorher kopieren oder drucken.':
+    state==='error'?'Mindestens ein Text konnte nicht vollständig gesichert werden. Lade die betroffenen Texte als Datei herunter, bevor du dieses Fenster schließt.':
     state==='local'?(cloud?'Dein Text ist in diesem Browser gesichert. Wenn die Verbindung wieder da ist, gleichen wir ihn automatisch ab.':'Diese Ausgabe speichert in diesem Browser auf diesem Gerät. Wenn du Browserdaten löschst oder die Programmdatei verschiebst, können Texte verloren gehen. Sichere wichtige Texte zusätzlich als Datei.'):
     state==='saved'?'Deine Texte werden beim Schreiben automatisch gesichert. Auf einem anderen Gerät findest du sie mit demselben Konto unter „Meine Texte“.':
     state==='saving'?'Dein Text wird gerade gesichert. Warte vor dem Gerätewechsel auf das Häkchen.':'Deine Texte werden geladen.'
@@ -262,11 +275,12 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
   const inBooks=panel==='books'||panel==='design'
   const title=panel==='list'?(archive?'Archiv':'Meine Texte'):panel==='more'?'Mein Blatt':panel==='name'?'Titel ändern':label
   return <>
-    <main className={['app',mode,soft?'soft':''].join(' ')} style={{'--zoom':zoom*2+'px'} as React.CSSProperties}>
+    <main className={['app',mode,soft?'soft':'',temporary?'demo':''].join(' ')} style={{'--magnification':1+zoom*.1} as React.CSSProperties}>
       <header className="top">
         <h1 className="logo" title="Klimper – Meine Schreibmaschine">
           <span className="mark" aria-hidden="true"/>Klimper
           <svg width="20" height="22" viewBox="0 0 20 22" fill="none" stroke="#dc8152" strokeWidth="2.7" strokeLinecap="round" aria-hidden="true"><path d="M3 9 5 2m4 10 7-6m-5 12 7-1"/></svg>
+          {temporary&&<small>Ohne Speichern</small>}
         </h1>
         <div className="actions">
           <button className="pill library" onClick={()=>openPanel('list')} aria-label="Meine Texte"><FolderOpen/><span>Meine Texte</span></button>
@@ -288,7 +302,7 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
           <div className={'writing '+(!story.body?'empty':'')}>
             {!story.body&&<div aria-hidden="true" className="prompt">Es war einmal …</div>}
             <textarea aria-label="Dein Text" key={story.id} ref={editor} defaultValue={story.body} spellCheck={false} autoCorrect="off" autoCapitalize="sentences" autoComplete="off" maxLength={maxChars} readOnly={!shelf}
-              onPointerDown={e=>nativeMode(e.currentTarget)} onKeyDown={()=>{if(sound)window.Klang?.unlock()}} onInput={onWrite} onBlur={()=>{void storage.current?.flush()}}/>
+              onPointerDown={e=>nativeMode(e.currentTarget)} onKeyDown={()=>{if(sound)window.Klang?.unlock()}} onInput={onWrite} onCompositionStart={e=>e.currentTarget.classList.add("composing")} onCompositionEnd={e=>e.currentTarget.classList.remove("composing")} onBlur={()=>{void storage.current?.flush()}}/>
           </div>
           <div className="bend" aria-hidden="true"/>
         </article>
@@ -297,8 +311,9 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
       </section>
       <dialog className={inBooks?'bookDialog':''} ref={dialog} aria-labelledby="dialog-title" onCancel={()=>setPanel(null)}
         onClick={e=>{if(e.target===e.currentTarget){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closePanel()}}}>
-        {inBooks&&shelf?<Books shelf={shelf} direct={panel==='design'} close={closePanel} write={switchTo}/>:<div className="heading"><h2 id="dialog-title">{title}</h2><button className="round" onClick={closePanel} aria-label="Schließen"><X/></button></div>}
+        {inBooks&&shelf?<Books temporary={temporary} shelf={shelf} direct={panel==='design'} close={closePanel} write={switchTo}/>:<div className="heading"><h2 id="dialog-title">{title}</h2><button className="round" onClick={closePanel} aria-label="Schließen"><X/></button></div>}
         {panel==='list'&&<>
+          {temporary&&<p className="sessionNote">Deine Texte bleiben bis zum Neuladen oder Schließen hier.</p>}
           <div className="shelf">
             {list.length===0&&<div className="nothing"><Folder size={40}/><p>{archive?'Hier liegen noch keine Texte.':'Sobald du schreibst, findest du deinen Text hier.'}</p></div>}
             {list.map(s=><div key={s.id} className={'doc '+(s.id===story.id?'selected':'')}>
@@ -315,13 +330,17 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
           <div className="info"><p>{words} {words===1?'Wort':'Wörter'} · {story.body.length} Zeichen</p></div>
           <button className="option" onClick={()=>openPanel('design')}><Palette/>{story.cover?'Einband ändern':'Buch gestalten'}</button>
           <button className="option" onClick={()=>openPanel('name')}><PencilLine/>Titel ändern</button>
-          <div className="row size"><span>Schriftgröße</span><button className="round" aria-label="Kleiner" disabled={zoom<=-1} onClick={()=>changeZoom(-1)}><Minus/></button><span>{100+zoom*10} %</span><button className="round" aria-label="Größer" disabled={zoom>=3} onClick={()=>changeZoom(1)}><Plus/></button></div>
+          <div className="row size"><span>Ansicht · 12 pt</span><button className="round" aria-label="Kleiner" disabled={zoom<=-1} onClick={()=>changeZoom(-1)}><Minus/></button><span>{100+zoom*10} %</span><button className="round" aria-label="Größer" disabled={zoom>=3} onClick={()=>changeZoom(1)}><Plus/></button></div>
+          <div className="strength" role="group" aria-label="Anschlag">
+            <span>Anschlag</span><div>{['Sanft','Normal','Kräftig'].map((name,n)=>
+              <button key={name} aria-pressed={strength===n} onClick={()=>{setStrength(n);pref('anschlag',String(n))}}>{name}</button>)}</div>
+          </div>
           <button className="option smallOnly" onClick={()=>{closePanel();toggleFocus()}}>{mode==='focus'?<Minimize/>:<Maximize/>}{mode==='focus'?'Schreibmaschine zeigen':'Blatt vergrößern'}</button>
           <button className="option showKeys" onClick={()=>{closePanel();keys()}}><Keyboard/>{openKeys?'Tastatur absenken':'Alle Tasten zeigen'}</button>
-          <button className="option" disabled={!story.body} onClick={()=>exportTxt(story)}><Download/>Als Textdatei sichern</button>
+          {!temporary&&<button className="option" disabled={!story.body} onClick={()=>exportTxt(story)}><Download/>Als Textdatei sichern</button>}
           <button className="option" disabled={!story.body} onClick={print}><Printer/>Drucken</button>
         </>}
-        {panel==='name'&&<form onSubmit={e=>{e.preventDefault();shelf?.change({title:newName.trim()});closePanel()}}>
+        {panel==='name'&&<form autoComplete="off" onSubmit={e=>{e.preventDefault();shelf?.change({title:newName.trim()});closePanel()}}>
           <label htmlFor="titlefield">Titel unter „Meine Texte“</label>
           <input id="titlefield" maxLength={120} value={newName} placeholder="Erste Zeile verwenden" onChange={e=>setNewName(e.target.value)}/>
           <p>Ohne eigenen Titel nehmen wir die erste Zeile.</p>
@@ -330,11 +349,11 @@ export default function Desk({scope,cloud}:{scope:string,cloud:boolean}) {
         {panel==='status'&&<div className="statusContent">
           <p>{hint}</p>
           {state==='local' && cloud&&<button className="option" onClick={()=>void shelf?.refresh()}><CloudOff/>Erneut versuchen</button>}
-          {state==='error'?shelf?.problems.map(d=><button key={d.id} className="option rescue" onClick={()=>exportTxt(d)}><Download/>{nameOf(d)}</button>):
+          {temporary?null:state==='error'?shelf?.problems.map(d=><button key={d.id} className="option rescue" onClick={()=>exportTxt(d)}><Download/>{nameOf(d)}</button>):
             <button className="option" disabled={!story.body} onClick={()=>exportTxt(story)}><Download/>Als Textdatei sichern</button>}
         </div>}
       </dialog>
     </main>
-    <div className="print">{story.body}</div>
+    <div className="print" aria-hidden="true"/>
   </>
 }

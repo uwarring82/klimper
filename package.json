@@ -1,12 +1,13 @@
 {
   "name": "klimper",
   "description": "Eine Schreibmaschine mit beweglichem Wagen und eigenem Bücherregal",
-  "version": "0.2.0",
+  "version": "0.3.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {"node": ">=24"},
   "scripts": {
-    "build": "node scripts/offline.mjs Klimper.html",
+    "build": "node scripts/offline.mjs Klimper.html docs/index.html",
     "test": "node --test tests/*.mjs",
     "check": "tsc --noEmit"
   },

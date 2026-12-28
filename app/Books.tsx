@@ -57,7 +57,7 @@ function Reading({book}:{book:Sheet}){
     </div>
   </div>
 }
-export default function Books({shelf,direct,close,write}:{shelf:Shelf;direct:boolean;close:()=>void;write:(s:Sheet)=>void}){
+export default function Books({temporary,shelf,direct,close,write}:{temporary:boolean,shelf:Shelf;direct:boolean;close:()=>void;write:(s:Sheet)=>void}){
   const [view,setView]=useState<'shelf'|'design'|'read'>(direct?'design':'shelf')
   const [chosen,setChosen]=useState(shelf.active)
   const [design,setDesign]=useState<Cover>(chosen.cover||first)
@@ -95,6 +95,7 @@ export default function Books({shelf,direct,close,write}:{shelf:Shelf;direct:boo
       <h2 tabIndex={-1} id="dialog-title">{heading}</h2>
       <button className="round" aria-label="Schließen" onClick={close}><X/></button>
     </header>
+    {temporary && view!=='read'&&<p className="sessionNote">Beim Neuladen oder Schließen wird das Regal wieder leer.</p>}
     {view==='shelf'&&<>
       <div className="shelfTools">
         <span role="status">{note||(books.length===0?'Hier bekommen deine Geschichten einen Einband.':books.length===1?'Ein Buch zum Aufschlagen':books.length+' Bücher zum Aufschlagen')}</span>
@@ -110,7 +111,7 @@ export default function Books({shelf,direct,close,write}:{shelf:Shelf;direct:boo
         </button>)}
       </div>
     </>}
-    {view==='design'&&<form className="bindForm" onSubmit={e=>{e.preventDefault();bind()}}>
+    {view==='design'&&<form autoComplete="off" className="bindForm" onSubmit={e=>{e.preventDefault();bind()}}>
       <div className="previewJacket"><Jacket title={title.trim()||defaultTitle} cover={design}/></div>
       <div className="bindings">
         {!current.cover&&drafts.length>1&&<label>Geschichte<select value={current.id} onChange={e=>edit(drafts.find(s=>s.id===e.target.value)!)}>
@@ -128,7 +129,7 @@ export default function Books({shelf,direct,close,write}:{shelf:Shelf;direct:boo
         <label>Rahmen<select value={design.frame} onChange={e=>select('frame',+e.target.value)}>{frames.map((f,i)=><option value={i} key={f}>{f}</option>)}</select></label></div>
         <div className="bookActions">
           <button type="button" className="link" onClick={()=>setView('shelf')}>Abbrechen</button>
-          <button type="submit" className="pill fresh"><Check/>{current.cover?'Speichern':'Ins Regal stellen'}</button>
+          <button type="submit" className="pill fresh"><Check/>{current.cover?'Übernehmen':'Ins Regal stellen'}</button>
         </div>
       </div>
     </form>}

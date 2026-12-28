@@ -28,11 +28,11 @@ beforeEach((t)=>{
     assert.equal(url,'/api/texte')
     if(!online)throw Error('offline')
     if(!init.body)return Response.json(Array.from(files.values()))
-    const {id,body,rev,title,archived,cover}=JSON.parse(init.body)
+    const {id,body,ink=null,rev,title,archived,cover}=JSON.parse(init.body)
     if(reject&&body==='too big')return Response.json({},{status:413})
     const old=files.get(id)
     if(old && old.rev!==rev)return Response.json(old,{status:409})
-    const saved={id,body,title,cover,rev:rev+1,archived,updated:Date.now()}
+    const saved={id,body,ink,title,cover,rev:rev+1,archived,updated:Date.now()}
     files.set(id,saved)
     return Response.json(saved)
   }
@@ -187,4 +187,71 @@ test('an edit to just the binding stays pending until its acknowledgement',async
   assert.equal(a.state,'saving')
   await a.flush()
   assert.equal(files.get(a.active.id).cover.frame,2)
+})
+
+test('ink follows UTF-16 offsets through offline restarts, covers and cloud sync',async()=>{
+  online=false
+  const desk=shelf()
+  await tick()
+  const body='Ä 🚀\nß'
+  const ink='049918'
+  assert.equal(ink.length,body.length)
+  desk.change({body,ink})
+  desk.change({cover:design})
+  desk.stop()
+  const reopened=shelf()
+  await tick()
+  assert.equal(reopened.active.ink,ink)
+  online=true
+  await reopened.refresh()
+  await tick()
+  assert.equal(files.get(desk.active.id).ink,ink)
+  global.localStorage=new BrowserStorage()
+  const other=shelf()
+  await tick()
+  assert.equal(other.active.ink,ink)
+  assert.equal(other.active.body,body)
+  other.change({ink:null})
+  await other.flush()
+  assert.equal(files.get(desk.active.id).ink,null)
+  assert.equal(other.active.body,body)
+})
+
+test('an ink-only edit stays pending when an earlier write finishes',async()=>{
+  const desk=shelf()
+  await tick()
+  desk.change({body:'Hallo',ink:'12345'})
+  const saved=desk.flush()
+  desk.change({ink:'12349'})
+  await saved
+  assert.equal(desk.active.ink,'12349')
+  assert.equal(desk.state,'saving')
+  await desk.flush()
+  assert.equal(files.get(desk.active.id).ink,'12349')
+  assert.equal(desk.state,'saved')
+})
+
+test('offline changes with identical text and different ink are preserved separately',()=>{
+  const a=shelf(false)
+  a.change({body:'ABC',ink:'444'})
+  const b=shelf(false)
+  a.change({ink:'149'})
+  b.change({ink:'853'})
+  assert.deepEqual(shelf(false).list().map(s=>s.ink).sort(),['149','853'])
+})
+
+test('old sheets and sheets with null ink compare equal',()=>{
+  const a=shelf(false)
+  a.change({title:'Alt'})
+  const b=shelf(false)
+  a.change({ink:null})
+  b.change({title:'Alt'})
+  assert.equal(shelf(false).list().length,1)
+})
+
+test('replacing text without density data clears outdated ink',()=>{
+  const desk=shelf(false)
+  desk.change({body:'Tag',ink:'149'})
+  desk.change({body:'Tau'})
+  assert.equal(shelf(false).active.ink,null)
 })
