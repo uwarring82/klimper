@@ -1,0 +1,190 @@
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { Shelf } from '../app/shelf.ts'
+
+let files, online, reject, active
+class BrowserStorage {
+  data=new Map()
+  get length(){return this.data.size}
+  key(index){return [...this.data.keys()][index]}
+  getItem(key){return this.data.get(key)??null}
+  setItem(key,value){this.data.set(key,value)}
+  removeItem(key){this.data.delete(key)}
+}
+function shelf(cloud=true){
+  const desk=new Shelf('test',cloud,()=>{})
+  desk.init()
+  active.push(desk)
+  return desk
+}
+function tick(){return new Promise(done=>setImmediate(done))}
+beforeEach((t)=>{
+  active=[]
+  global.localStorage=new BrowserStorage()
+  files=new Map()
+  online=true
+  reject=false
+  global.fetch=async (url,init)=>{
+    assert.equal(url,'/api/texte')
+    if(!online)throw Error('offline')
+    if(!init.body)return Response.json(Array.from(files.values()))
+    const {id,body,rev,title,archived,cover}=JSON.parse(init.body)
+    if(reject&&body==='too big')return Response.json({},{status:413})
+    const old=files.get(id)
+    if(old && old.rev!==rev)return Response.json(old,{status:409})
+    const saved={id,body,title,cover,rev:rev+1,archived,updated:Date.now()}
+    files.set(id,saved)
+    return Response.json(saved)
+  }
+  t.after(()=>active.forEach(s=>s.stop()))
+})
+test('unwritten paper leaves no blank story',async()=>{
+  const desk=shelf()
+  await tick()
+  desk.pick()
+  await desk.flush()
+  assert.equal(files.size,0)
+})
+test('status covers earlier sheets until save is acknowledged',async()=>{
+  const desk=shelf()
+  await tick()
+  desk.change({body:'Erste Geschichte'})
+  desk.pick()
+  assert.equal(desk.state,'saving')
+  await desk.flush()
+  assert.equal(desk.state,'saved')
+  const s=desk.list()[0]
+  desk.change({archived:true},s)
+  assert.equal(desk.list().length,0)
+  assert.equal(desk.state,'saving')
+  await desk.flush()
+  global.localStorage=new BrowserStorage()
+  const other=shelf()
+  await tick()
+  assert.equal(other.list(true)[0].body,'Erste Geschichte')
+})
+test('text typed during a write survives its own acknowledgement',async()=>{
+  const desk=shelf()
+  await tick()
+  desk.change({body:'ab'})
+  const done=desk.flush()
+  desk.change({body:'abc'})
+  await done
+  assert.equal(desk.active.body,'abc')
+  assert.equal(desk.active.rev,1)
+  await desk.flush()
+  assert.equal(files.get(desk.active.id).body,'abc')
+  assert.equal(desk.active.rev,2)
+})
+test('edits made on a stale device go into a separate copy',async()=>{
+  const a=shelf()
+  await tick()
+  a.change({body:'A'})
+  await a.flush()
+  global.localStorage=new BrowserStorage()
+  const b=shelf()
+  await tick()
+  assert.equal(b.active.body,'A')
+  a.change({body:'Apfel'})
+  await a.flush()
+  b.change({body:'Ananas'})
+  await b.flush()
+  await b.flush()
+  assert.equal(b.state,'saved')
+  assert.deepEqual([...files.values()].map(s=>s.body).sort(),['Ananas','Apfel'])
+})
+test('two windows inherit a pending draft and edit it offline',async()=>{
+  online=false
+  const a=shelf()
+  await tick()
+  a.change({body:'X'})
+  const b=shelf()
+  await tick()
+  a.change({body:'Xa'})
+  b.change({body:'Xb'})
+  a.stop()
+  b.stop()
+  const reopen=shelf()
+  await tick()
+  assert.deepEqual(reopen.list().map(s=>s.body).sort(),['Xa','Xb'])
+  assert.equal(reopen.state,'local')
+  online=true
+  await reopen.refresh()
+  await tick()
+  assert.equal(files.size,2)
+  assert.equal(reopen.state,'saved')
+})
+test('one rejected entry does not block the rest',async()=>{
+  reject=true
+  const desk=shelf()
+  await tick()
+  desk.change({body:'too big'})
+  desk.pick()
+  desk.change({body:'Hallo'})
+  await desk.flush()
+  assert.equal(desk.state,'error')
+  assert.equal(desk.problems.length,1)
+  assert.equal(files.get(desk.active.id).body,'Hallo')
+})
+test('the offline edition never needs a server and detects unavailable storage',async()=>{
+  global.fetch=()=>assert.fail('network used')
+  const a=shelf(false)
+  const text='„Öl!“\nÄä ß … 🚀'
+  a.change({body:text})
+  const b=shelf(false)
+  assert.equal(b.active.body,text)
+  global.localStorage.setItem=()=>{throw Error('full')}
+  b.change({body:'Ende'})
+  b.pick()
+  assert.equal(b.state,'error')
+  assert.equal(b.problems[0].body,'Ende')
+})
+test('two offline windows preserve both versions',()=>{
+  const a=shelf(false)
+  a.change({body:'Kapitel 1'})
+  const b=shelf(false)
+  a.change({body:'Die Maus'})
+  b.change({body:'Der Fuchs'})
+  const c=shelf(false)
+  assert.deepEqual(c.list().map(s=>s.body).sort(),['Der Fuchs','Die Maus'])
+})
+const design={author:'K.',tone:1,motif:3,typeface:2,frame:1}
+test('legacy sheets get a cover without changing the manuscript and can be unbound',async()=>{
+  const a=shelf()
+  await tick()
+  const body='Der Wind\n\nÜber den Wolken.'
+  a.change({body})
+  await a.flush()
+  a.change({title:'Der Wind',cover:design})
+  await a.flush()
+  global.localStorage=new BrowserStorage()
+  const b=shelf()
+  await tick()
+  assert.deepEqual(b.active.cover,design)
+  assert.equal(b.active.body,body)
+  b.change({cover:null})
+  await b.flush()
+  assert.equal(files.get(a.active.id).cover,null)
+  assert.equal(files.get(a.active.id).body,body)
+})
+test('concurrent cover changes with identical text fork safely',async()=>{
+  const a=shelf(false)
+  a.change({body:'Mond'})
+  const b=shelf(false)
+  a.change({cover:design})
+  b.change({cover:{...design,tone:2}})
+  const c=shelf(false)
+  assert.deepEqual(c.list().map(d=>d.cover.tone).sort(),[1,2])
+})
+test('an edit to just the binding stays pending until its acknowledgement',async()=>{
+  const a=shelf()
+  await tick()
+  a.change({body:'Geschichte',cover:design})
+  const pending=a.flush()
+  a.change({cover:{...design,frame:2}})
+  await pending
+  assert.equal(a.active.cover.frame,2)
+  assert.equal(a.state,'saving')
+  await a.flush()
+  assert.equal(files.get(a.active.id).cover.frame,2)
+})
