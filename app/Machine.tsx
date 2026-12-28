@@ -44,7 +44,7 @@ function Machine({press,changeView,open,shift,locked}:{press:(key:string,pressur
     <Typebar/>
     <button className="metal" aria-label="Wagenrücklauf und neue Zeile" title="Neue Zeile" tabIndex={-1} onClick={()=>press('↵')}/>
     <button className="case" title={open?'Tastatur absenken':'Alle Tasten zeigen'} tabIndex={-1} aria-label={open?'Tastatur absenken':'Alle Tasten zeigen'} onClick={changeView}/>
-    <div aria-label="Schreibmaschinentasten" className="keys">
+    <div aria-label="Schreibmaschinentasten" className="keybed">
       {rows.map(({letters,caps,x,y,w,h,step})=>Array.from(letters).map((normal,i)=>{
         const char=(shift!==locked)?caps[i]:normal
         let cx=x+i*step
