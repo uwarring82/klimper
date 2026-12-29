@@ -1,4 +1,4 @@
-import { validInk } from '../../../../app/impression'
+import { validInk, maxInkLength } from '../../../../app/impression'
 import { sameCover } from '../../../../app/shelf'
 import { desc, eq, and } from 'drizzle-orm'
 import { z } from 'zod'
@@ -12,7 +12,7 @@ function reply(body: unknown, status=200) { return Response.json(body,{status,he
 const write = z.object({
   id: z.string().uuid(),
   body: z.string().max(250000),
-  ink: z.string().max(500001).nullable().optional(),
+  ink: z.string().max(maxInkLength).nullable().optional(),
   title: z.string().max(120),
   rev: z.number().int().min(0).max(2147483646),
   archived: z.boolean(),
@@ -23,7 +23,7 @@ const write = z.object({
     typeface:z.number().int().min(0).max(2),
     frame:z.number().int().min(0).max(2)
   }).nullable().optional()
-}).refine(({ink,body})=>validInk(ink,body.length),{path:['ink']})
+}).refine(({ink,body})=>validInk(ink,body.length,body),{path:['ink']})
 const projection = { id:stories.id, rev:stories.rev, updated:stories.updated, body:stories.body, ink:stories.ink, title:stories.title, archived:stories.archived, cover:stories.cover }
 export async function GET(){
   const user = await owner()

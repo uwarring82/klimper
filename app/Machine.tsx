@@ -29,6 +29,14 @@ function Machine({press,changeView,open,shift,locked}:{press:(key:string,pressur
   const device=useRef('')
   const start=useRef<number|null>(null)
   const moved=useRef(false)
+  const pull=useRef<number|null>(null)
+  function release(e:PointerEvent<HTMLButtonElement>){
+    e.stopPropagation()
+    if(pull.current===null || !e.currentTarget.hasPointerCapture(e.pointerId))return
+    pull.current=null
+    e.currentTarget.parentElement?.style.removeProperty('--pull')
+    if(e.type==='pointerup')press('↵')
+  }
   const force=useRef<number|undefined>(undefined)
   function sample(e:PointerEvent<HTMLDivElement>){
     const value=pressureSample(e.pointerType,e.pressure)
@@ -49,7 +57,22 @@ function Machine({press,changeView,open,shift,locked}:{press:(key:string,pressur
     <div className="face" aria-hidden="true"/>
     <div className="pin" aria-hidden="true"/>
     <Typebar/>
-    <button className="metal" aria-label="Wagenrücklauf und neue Zeile" title="Neue Zeile" tabIndex={-1} onClick={()=>press('↵')}/>
+    <button className="metal" aria-label="Wagenrücklauf und neue Zeile" title="Absatzhebel · Neue Zeile"
+      onPointerDown={e=>{
+        e.stopPropagation()
+        if(!e.isPrimary || e.button!==0)return
+        e.preventDefault()
+        moved.current=false
+        pull.current=e.clientX
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={e=>{
+        if(pull.current===null || !e.currentTarget.hasPointerCapture(e.pointerId))return
+        const angle=Math.min(24,Math.max(0,(e.clientX-pull.current)*.45))
+        e.currentTarget.parentElement?.style.setProperty('--pull',-angle+'deg')
+      }}
+      onPointerUp={release} onPointerCancel={release}
+      onClick={e=>{if(e.detail===0)press('↵')}}/>
     <button className="case" title={open?'Tastatur absenken':'Alle Tasten zeigen'} tabIndex={-1} aria-label={open?'Tastatur absenken':'Alle Tasten zeigen'} onClick={changeView}/>
     <div aria-label="Schreibmaschinentasten" className="keybed">
       {rows.map(({letters,caps,x,y,w,h,step})=>Array.from(letters).map((normal,i)=>{

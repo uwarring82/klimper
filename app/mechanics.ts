@@ -1,9 +1,16 @@
 export type Position={row:number;x:number;width:number;pitch:number}
 export const warningColumn=(columns:number)=>Math.max(1,columns-Math.min(5,Math.max(1,Math.floor(columns*.16))))
 
-export function travel(x:number,width:number,available:number){
-  // On small screens compress the stroke equally across all columns. Keep the whole paper visible.
-  return Math.max(0,Math.min(width,available))*(.5-Math.min(1,Math.max(0,x/Math.max(1,width))))
+// The type guide is fixed. Paper can extend beyond the desk, even on a phone.
+export function travel(cellCentre:number,width:number){
+  return width/2-cellCentre
+}
+
+// Going back to an earlier line must raise the blank part above it again.
+// Use absolute measured coordinates, so fractional line heights cannot drift.
+export function feed(rowCentre:number,printCentre:number){
+  const offset=printCentre-rowCentre
+  return {padding:Math.max(0,offset),scroll:Math.max(0,-offset)}
 }
 export class Margin {
   private row=-1

@@ -374,3 +374,16 @@ textarea.inkReady::selection{background:#b4d7cc;color:transparent;-webkit-text-f
 .physical .legend{position:absolute;inset:4% 5% 13%;border-radius:25%;display:flex;flex-direction:column;justify-content:center;align-items:center;background:linear-gradient(100deg,#eed9ab,#f9e9c9 47%,#efd7a7);font:700 calc(var(--mw)*.016)/.92 Arial,sans-serif;pointer-events:none;color:#402919}
 .physical .legend small{font-size:.88em}
 .physical:active .legend{filter:sepia(.4) saturate(2) brightness(.93)}
+.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.downloads{padding:9px 0;margin:10px 0;border-block:1px solid var(--line)}
+.downloads .option{line-height:1.28;padding-block:10px;min-height:60px}
+.downloads small{display:block;color:#526960;font-size:.885rem;font-weight:450;margin-top:3px}
+.downloads [role=alert]{color:#8f3418;padding:8px 10px}
+.correctionTip{padding:4px 10px;font-size:.94rem;color:#486155}
+.typingProgress{position:absolute;display:flex;align-items:center;gap:12px;bottom:10px;right:12px;background:var(--cream);padding:4px 4px 4px 16px;border-radius:26px;box-shadow:0 3px 14px #1c160e40;z-index:8;font-size:.91rem}
+.typingProgress button{color:white;background:var(--green);border-radius:24px;padding:10px 14px;font-weight:600}
+.notice:not(:has(button)){pointer-events:none;top:10px;bottom:auto;font-size:.89rem;padding:10px 15px}
+@media(max-width:605px){.typingProgress{top:8px;bottom:auto;right:8px}}
+.ribbonInk span>i,.print span>i{position:absolute;left:0;top:50%;translate:0 -50%;font:inherit;line-height:inherit;white-space:pre;pointer-events:none}
+.ribbonInk span>i.dash,.print span>i.dash{transform:scaleX(1.17);-webkit-text-stroke:.026em}
+textarea[data-composing]{caret-color:transparent}

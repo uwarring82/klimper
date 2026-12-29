@@ -1,7 +1,7 @@
 {
   "name": "klimper",
   "description": "Eine Schreibmaschine mit beweglichem Wagen und eigenem Bücherregal",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "license": "MIT",
   "private": true,
   "type": "module",

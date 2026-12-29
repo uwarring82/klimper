@@ -1,0 +1,82 @@
+/* The carriage animator owns both translation and timing. */
+.table{--stroke:0ms}
+/* A cell stays put even when the next character would push its word to
+   the next line. All three layers must make exactly the same line breaks. */
+.table textarea,.table .probe,.table .ribbonInk{
+  white-space:break-spaces;
+  word-break:break-all;
+  line-break:anywhere;
+  overflow-wrap:anywhere;
+}
+.app:not(.focus) .table textarea{scrollbar-width:none;overflow-anchor:none}
+.app:not(.focus) .table textarea::-webkit-scrollbar{display:none}
+.app:not(.focus) .paper .writing{
+  /* The slug reaches the platen at 12% of the machine height. The paper
+     ends at 17.8%. Keep the line centre there even with phone-size rollers. */
+  --print-line:calc(var(--mh)*.058 - var(--size)*.75 - 1px);
+}
+.app:not(.focus) .table .ribbonInk{width:100% !important}
+
+/* Native carets stop at the right edge on exact wraps. The machine is
+   already at the first cell of the next row. */
+.table.wrapped textarea{caret-color:transparent}
+.table.wrapped .writing:has(textarea:focus)::after{
+  content:'';
+  position:absolute;
+  z-index:3;
+  pointer-events:none;
+  left:0;
+  bottom:calc(var(--size)*.25 + 1px);
+  width:1px;
+  height:var(--size);
+  background:#c5523c;
+  animation:blink 1.28s steps(2) infinite;
+}
+
+/* A cropped or moving handle must not take the only return control away.
+   Clamp its touch target to the left edge and reveal a compact return key
+   there when the grip itself has left the desk. */
+.machine .lever{
+  transform-origin:7.7% 21.8%;
+  clip-path:polygon(5.8% 21%,9% 20.5%,7.3% 26%,5.5% 34.8%,4.5% 40%,2.2% 44%,0% 44%,0 36%,5.2% 25%);
+  rotate:var(--pull,0deg);
+}
+.machine .metal,.soft:not(.focus) .machine button.metal{
+  display:block;
+  pointer-events:auto;
+  touch-action:none;
+  left:0;
+  top:5%;
+  width:max(44px,12.5%);
+  height:min(40%,calc(var(--show) - var(--mh)*.05));
+  clip-path:none;
+  translate:max(var(--shift),var(--edge,0px)) 0;
+  border-radius:12px;
+}
+.table.edgeReturn .machine button.metal{
+  top:max(5%,calc(min(45%,var(--show)) - 48px));
+  width:48px;
+  height:min(48px,calc(var(--show) - var(--mh)*.05));
+}
+.table.edgeReturn .metal::after{
+  content:'↵';
+  display:grid;
+  place-items:center;
+  position:absolute;
+  bottom:min(6%,5px);
+  left:4px;
+  width:40px;
+  height:min(40px,94%);
+  border-radius:9px;
+  color:#473b2b;
+  font:700 24px/1 system-ui,sans-serif;
+  background:linear-gradient(115deg,#dbbe8b,#fff1ce 42%,#ead4a6 92%);
+  box-shadow:inset 0 2px 2px #fff8df,0 3px #8c6438,0 5px 7px #201308aa;
+}
+.table.edgeReturn .metal:active::after{translate:0 3px}
+@media (hover:hover){
+  .machine:has(.metal:hover) .lever{filter:brightness(1.17)}
+}
+@media (prefers-reduced-motion:reduce){
+  .machine .lever{rotate:0deg}
+}

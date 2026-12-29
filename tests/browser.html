@@ -3,11 +3,11 @@
 <meta charset="utf-8">
 <title>Klimper · Browserprobe</title>
 <style>
-  body{font:16px/1.5 system-ui;background:#f9f8ef;color:#14352b;display:flex;gap:32px;align-items:flex-start}
+  body{font:16px/1.5 system-ui;background:#f9f8ef;color:#14352b;display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
   iframe{border:0;flex-shrink:0}pre{white-space:pre-wrap}
 </style>
-<iframe title="Testgerät" width="390" height="844" src="../docs/index.html"></iframe>
-<section><h1>Browserprobe</h1><p>Simulierte Eingabe mit InputEvent, kein physischer Gboard-Test.</p><pre id="report" role="status"></pre></section>
+<iframe title="Testgerät" width="390" height="844"></iframe>
+<section><h1>Browserprobe</h1><p>Simulierte Tastatur- und Diktatereignisse in einem Browser.</p><pre id="report" role="status"></pre></section>
 <script>
 const frame=document.querySelector('iframe')
 const result=document.querySelector('#report')
@@ -16,48 +16,109 @@ function check(ok,label){
   if(!ok)throw new Error(label)
 }
 function tick(ms=35){return new Promise(done=>setTimeout(done,ms))}
+async function until(test){
+  for(let i=0;i<320&&!test();i++)await tick()
+}
 async function run(){
  const w=frame.contentWindow,d=frame.contentDocument
- for(let i=0;i<100&&!d.querySelector('textarea.inkReady');i++)await tick()
- const el=d.querySelector('textarea')
+ const find=s=>d.querySelector(s)
+ await until(()=>find('textarea.inkReady'))
+ const el=find('textarea')
  check(!!el,'Schreibmaschine geladen')
- const marks=()=>[...d.querySelectorAll('.ribbonInk span')].map(e=>[e.textContent,e.style.cssText])
+ const marks=()=>[...d.querySelectorAll('.ribbonInk span')]
  await d.fonts.ready
- const keys=[],bells=[]
+ await tick(350)
+ const keys=[],bells=[],files=[]
  const original=w.Klang
  w.Klang={...original,key:(...stroke)=>keys.push(stroke),bell:()=>bells.push(true)}
- const input=(str,caret,type='insertCompositionText',data=str)=>{
+ const makeUrl=w.URL.createObjectURL.bind(w.URL)
+ w.URL.createObjectURL=blob=>{files.push(blob);return makeUrl(blob)}
+ w.HTMLAnchorElement.prototype.click=function(){}
+ const input=(str,caret,type='insertText',data=str)=>{
   el.value=str
   el.setSelectionRange(caret,caret)
   el.dispatchEvent(new w.InputEvent('input',{bubbles:true,inputType:type,data,isComposing:type==='insertCompositionText'}))
  }
+ const down=key=>el.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}))
  el.focus()
- const text='Der Fuchs tippt leise im Mondlicht.'
+ const table=find('.table'),machine=find('.machine')
+ const width=+table.dataset.columns
+ const text='Der Fuchs tippt leise im Mondlicht.'.padEnd(width+3,'x')
+ const points=[]
+ function sample(){
+   const svg=find('.typebar')
+   if(svg.hasAttribute('data-contact')){
+     const target=machine.getBoundingClientRect()
+     const last=marks().at(-1)?.getBoundingClientRect()
+     if(last && !/\s/.test(el.value.at(-1))){
+       const dx=last.left+last.width/2-target.left-target.width*.5135
+       const dy=last.top+last.height/2-target.top-target.height*.12
+       points.push({n:el.value.length,x:+dx.toFixed(2),y:+dy.toFixed(2)})
+     }
+   }
+ }
+ const contact=new w.MutationObserver(sample)
+ contact.observe(find('.typebar'),{attributes:true,attributeFilter:['data-contact']})
  el.dispatchEvent(new w.CompositionEvent('compositionstart',{bubbles:true}))
- for(let i=1;i<=text.length;i++)input(text.slice(0,i),i)
+ input('Der Fux',7,'insertCompositionText')
+ check(!marks().length&&!keys.length,'Vorschläge bleiben bis zur Bestätigung unsichtbar und stumm')
+ input(text,text.length,'insertCompositionText')
  el.dispatchEvent(new w.CompositionEvent('compositionend',{bubbles:true,data:text}))
- input(text,text.length,'insertText')
+ input(text,text.length,'insertFromComposition')
+ check(el.value.length<text.length && marks().length<=1,'Diktat beginnt mit nur einem Zeichen')
+ await until(()=>el.value===text)
+ await tick(220)
+ contact.disconnect()
  const typed=keys.filter(k=>k[0]!=='return')
- check(typed.length===text.length,'Genau ein Impuls je Eingabe, keiner beim doppelten Abschluss')
- check(typed.map(k=>k[2]).join('')===text,'Anschlag aus Textänderung statt ganzem Wort')
- check(w.getComputedStyle(d.querySelector('.ribbonWindow')).visibility==='visible','Farbband sichtbar')
- check(keys.filter(k=>k[0]==='return').length===1,'Genau ein automatischer Wagenrücklauf')
- check(bells.length===1,'Einmalige Randglocke beim Umbruch')
- const before=marks()
- input('X'+text,1,'insertText','X')
- check(JSON.stringify(marks().slice(1))===JSON.stringify(before),'Einfügen verändert vorhandene Abdrücke nicht')
- input(text,0,'deleteContentBackward',null)
- check(JSON.stringify(marks())===JSON.stringify(before),'Löschen erhält alle Abdrücke')
- const oldCount=keys.length
- input('Łukasz ž č ş ğ',14,'insertFromPaste')
- check(oldCount===keys.length,'Einfügen aus der Zwischenablage bleibt stumm')
+ check(typed.map(k=>k[2]).join('')===text,'Ein Klangimpuls pro Diktatzeichen einschließlich Leerzeichen')
+ check(w.getComputedStyle(find('.ribbonWindow')).visibility==='visible','Farbband sichtbar')
+ check(keys.filter(k=>k[0]==='return').length===1 && bells.length===1,'Ein Wagenrücklauf und eine Glocke am Zeilenende')
+ const max=k=>Math.max(0,...points.map(p=>Math.abs(p[k])))
+ result.textContent+='Kontaktproben '+points.length+', größte Abweichung x '+max('x')+' px, y '+max('y')+' px\n'
+ const bad=points.filter(p=>Math.abs(p.x)>1.5||Math.abs(p.y)>1.5)
+ if(bad.length)result.textContent+=JSON.stringify(bad.slice(0,6))+'\n'
+ if(!w.matchMedia('(prefers-reduced-motion: reduce)').matches)
+   check(points.length===marks().length&&!bad.length,'Abdruck liegt beim Anschlag am Typenkopf')
+ down('Backspace')
+ check(el.value===text && el.selectionStart===text.length-1,'Rücktaste bewegt nur den Wagen')
+ down('Delete')
+ check(el.value===text && el.selectionStart===text.length,'Entfernen löscht keinen Buchstaben')
+ el.setSelectionRange(4,9)
+ el.dispatchEvent(new w.InputEvent('beforeinput',{inputType:'insertText',data:'-',bubbles:true,cancelable:true}))
+ await until(()=>d.querySelectorAll('.ribbonInk i.dash').length===5)
+ await tick(250)
+ check(el.value===text && d.querySelectorAll('.ribbonInk i.dash').length===5,'Fünf Minusanschläge auf dem ursprünglichen Wort')
+ const dash=find('i.dash'),a=dash.getBoundingClientRect(),b=dash.parentElement.getBoundingClientRect()
+ check(Math.abs((a.left+a.right-b.left-b.right)/2)<1 && Math.abs((a.top+a.bottom-b.top-b.bottom)/2)<1,'Minus und Buchstabe teilen eine Zelle')
+ el.setSelectionRange(text.length,text.length)
+ await tick(200)
+ const lever=find('.metal'),r=lever.getBoundingClientRect()
+ const grip=d.elementFromPoint(r.left+r.width/2,r.top+r.height/2)
+ check(grip===lever,'Absatzhebel im sichtbaren und anklickbaren Bereich')
+ lever.click()
+ await until(()=>el.value===text+'\n')
+ await tick(320)
+ check(el.value===text+'\n' && table.dataset.column==='0','Hebel löst genau einen Absatz aus')
+ const extra='Łukasz ž č ş ğ'
+ input(el.value+extra,el.value.length+extra.length,'insertText',null)
+ await until(()=>el.value.endsWith(extra))
  await d.fonts.ready
  check(d.fonts.check('16px Courier','ŁłŞşĞğČčŽž'),'Schrifterweiterung geladen')
- const widths=[...d.querySelectorAll('.ribbonInk span')].map(e=>e.getBoundingClientRect().width)
+ const widths=marks().map(e=>e.getBoundingClientRect().width)
  check(Math.max(...widths)-Math.min(...widths)<.1,'Gleiche Zeichenbreite im erweiterten Alphabet')
+ find('.save').click()
+ await until(()=>find('dialog[open] .downloads'))
+ const buttons=d.querySelectorAll('dialog[open] .downloads button')
+ buttons[0].click();buttons[1].click()
+ await until(()=>files.length===2)
+ check(files.length===2,'Zwei manuelle Downloads verfügbar')
+ check(await files[0].text()===text.replace('Fuchs ','')+'\n'+extra,'TXT ohne gestrichenes Wort und ohne Zusatzzeichen')
+ check(files[1].type==='application/pdf' && await files[1].slice(0,8).text()==='%PDF-1.4','PDF mit gerenderten Anschlägen')
  w.Klang=original
  result.textContent+='Probe abgeschlossen.'
 }
+if(location.search==='?wide'){frame.width=1180;frame.height=820}
 frame.addEventListener('load',()=>run().catch(e=>{result.textContent+='Fehler: '+e.message}))
+frame.src='../docs/index.html'
 </script>
 </html>

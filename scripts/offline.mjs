@@ -11,7 +11,7 @@ function data(file){
   if(!t)throw Error('Missing media type for '+file)
   return 'data:'+t+';base64,'+read('public/'+file).toString('base64')
 }
-const css=['app/globals.css','app/typebar.css'].map(src).join('\n')
+const css=['app/globals.css','app/typebar.css','app/alignment.css'].map(src).join('\n')
   .replace(/url\(['"]?\/([^'")]+)['"]?\)/g,(_,file)=>'url("'+data(file)+'")')
 const copyrights=[src('LICENSE'),
   ...readdirSync('public/fonts').filter(f=>f.endsWith('.txt')).map(f=>src('public/fonts/'+f)),
@@ -43,7 +43,7 @@ async function edition(destination,temporary){
 <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'">
 <meta name="application-version" content="${version}">
-<title>Klimper ${version} – Meine Schreibmaschine · ${temporary?'Demo ohne Speichern':'Lokale Ausgabe'}</title><link rel="icon" href="${data('favicon.svg')}">
+<title>Klimper ${version} – Meine Schreibmaschine · ${temporary?'Demo ohne automatisches Speichern':'Lokale Ausgabe'}</title><link rel="icon" href="${data('favicon.svg')}">
 <style>${css}</style></head>
 <body><div id="root"></div><noscript>Bitte öffne diese Datei in einem Browser mit JavaScript.</noscript>
 <script>${src('public/klang.js')}</script><script>${script}</script>

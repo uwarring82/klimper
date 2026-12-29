@@ -1,3 +1,4 @@
+import { cleanText } from './overstrike.ts'
 import { useState, useLayoutEffect, useRef } from 'react'
 import { Check, BookOpen, BookPlus, ChevronLeft, ChevronRight, LibraryBig, Palette, PenLine, X, BookMinus } from 'lucide-react'
 import { nameOf, type Cover, type Sheet, type Shelf } from './shelf'
@@ -38,7 +39,7 @@ function Reading({book}:{book:Sheet}){
     const observer=new ResizeObserver(measure)
     observer.observe(view);measure()
     return ()=>observer.disconnect()
-  },[book.body,index])
+  },[book.body,book.ink,index])
   function turn(direction:number){
     setIndex(v=>Math.max(0,Math.min(count-1,v+direction)))
   }
@@ -47,7 +48,7 @@ function Reading({book}:{book:Sheet}){
     <div className="leaf">
       <div className="pageText" tabIndex={0} aria-label="Buchseiten" ref={page}
         onTouchStart={e=>touch.current=e.touches[0].clientX} onTouchEnd={e=>{const diff=touch.current-e.changedTouches[0].clientX;if(Math.abs(diff)>36)turn(Math.sign(diff))}}>
-        {book.body||'Auf dieser Seite ist Platz für deine Geschichte. Mit „Weiterschreiben“ geht es zur Schreibmaschine.'}
+        {cleanText(book.body,book.ink)||'Auf dieser Seite ist Platz für deine Geschichte. Mit „Weiterschreiben“ geht es zur Schreibmaschine.'}
       </div>
       <div className="pagination">
         <button className="round" disabled={index===0} aria-label="Vorige Seite" onClick={()=>turn(-1)}><ChevronLeft/></button>
@@ -144,7 +145,7 @@ export default function Books({temporary,shelf,direct,close,write}:{temporary:bo
   </section>
 }
 function displayTitle(s:Sheet){
-  const firstLine=s.body.trim().split('\n',1)[0]
+  const firstLine=cleanText(s.body,s.ink).trim().split('\n',1)[0]
   if(!firstLine)return 'Mein erstes Buch'
   if(firstLine.length<=68)return firstLine
   const head=Array.from(firstLine.slice(0,66)).join('').replace(/[\ud800-\udbff]$/,'')

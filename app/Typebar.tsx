@@ -90,31 +90,23 @@ function Typebar() {
     const fork = svg.querySelector<SVGGElement>('[data-fork]')!
     const lever = svg.querySelector<SVGGElement>('[data-lever]')!
     const faces = Array.from(lever.querySelectorAll('path'))
-    let frame = 0
+    let frame=0,contactTimer=0,releaseTimer=0
+    function cancel(){
+      cancelAnimationFrame(frame)
+      window.clearTimeout(contactTimer)
+      window.clearTimeout(releaseTimer)
+    }
     play = (character, power) => {
       if(reduced.matches || !svg.getClientRects().length) return
-      cancelAnimationFrame(frame)
+      cancel()
+      svg.removeAttribute('data-contact')
       const bar = bars.get(character) ?? bars.get(character.normalize('NFD')[0]) ?? bars.get('g')!
       const [x,y] = bar.pivot
       const [dx,dy] = bar.atRest
       lever.setAttribute('transform',`translate(${x} ${y})`)
       slot.setAttribute('d',`M${x} ${y}l${dx} ${dy}`)
       const start = performance.now(), flight = 56-14*power
-      let hit = false
-      function animate(now: number) {
-        const elapsed = Math.max(0,now-start)
-        const release = elapsed-flight-19
-        if(release>112 || reduced.matches) {
-          svg.style.visibility = 'hidden'
-          return
-        }
-        let phase = (elapsed/flight)**1.55
-        if(elapsed>=flight) {
-          if(release<=0 || !hit) phase=1
-          else if(release<75) phase=1-Math.sin(release/75*Math.PI/2)
-          else phase=(.035+.035*power)*Math.sin((release-75)/37*Math.PI)
-          hit=true
-        }
+      function draw(phase:number){
         // The fork leads the type, carrying the black half over the print point.
         const lift = Math.min(1,phase*1.52)
         const top = 145-73*lift
@@ -127,11 +119,38 @@ function Typebar() {
         seam.setAttribute('d',band(16))
         drawBar(faces,bar,phase)
         svg.style.visibility = 'visible'
-        frame = requestAnimationFrame(animate)
       }
-      frame = requestAnimationFrame(animate)
+      function approach(){
+        const phase=Math.min(1,(Math.max(0,performance.now()-start)/flight)**1.55)
+        if(phase<1){draw(phase);frame=requestAnimationFrame(approach)}
+      }
+      // A slow display may skip the entire contact interval between two
+      // frames. Schedule both mechanical events even when no frame arrives.
+      frame=requestAnimationFrame(approach)
+      contactTimer=window.setTimeout(()=>{
+        cancelAnimationFrame(frame)
+        draw(1)
+        svg.setAttribute('data-contact','')
+        svg.dispatchEvent(new Event('klimper-contact',{bubbles:true}))
+        releaseTimer=window.setTimeout(()=>{
+          svg.removeAttribute('data-contact')
+          svg.dispatchEvent(new Event('klimper-release',{bubbles:true}))
+          const released=performance.now()
+          function withdraw(){
+            const elapsed=performance.now()-released
+            if(elapsed>=112 || reduced.matches){
+              svg.style.visibility='hidden'
+              return
+            }
+            draw(elapsed<75 ? 1-Math.sin(elapsed/75*Math.PI/2) :
+              (.035+.035*power)*Math.sin((elapsed-75)/37*Math.PI))
+            frame=requestAnimationFrame(withdraw)
+          }
+          frame=requestAnimationFrame(withdraw)
+        },19)
+      },flight)
     }
-    return () => { cancelAnimationFrame(frame); play=undefined }
+    return () => {cancel();play=undefined}
   },[])
   return <svg ref={ref} className="typebar" aria-hidden="true" focusable="false"
     viewBox="264 70 500 260" preserveAspectRatio="none">

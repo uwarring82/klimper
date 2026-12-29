@@ -1,8 +1,9 @@
+import { cleanText } from './overstrike.ts'
 // The public edition keeps each open desk entirely in memory.
 import type { Sheet, Shelf as PersistentShelf } from './shelf'
 
 const blank = (): Sheet => ({id:crypto.randomUUID(),rev:0,body:'',title:'',archived:false,updated:Date.now()})
-export const nameOf = (s:Sheet) => s.title || s.body.trim().split('\n')[0].trim().slice(0,68) || 'Ohne Titel'
+export const nameOf = (s:Sheet) => s.title || cleanText(s.body,s.ink).trim().split('\n')[0].trim().slice(0,68) || 'Ohne Titel'
 export function readPref(_name:string){return null}
 export function pref(_name:string,_value:string){}
 

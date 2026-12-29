@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useState, useEffect, useRef, useReducer, useLayoutEffect, type FormEvent } from 'react'
+import { useCallback, useState, useEffect, useRef, useReducer, useLayoutEffect } from 'react'
 import { LibraryBig, Palette, Plus, Volume2, VolumeX, FolderOpen, Ellipsis, Maximize, Minimize, CloudCheck, CloudUpload, CloudOff, Check, X, FileText, Download, Printer, Archive, ArchiveRestore, Minus, Keyboard, CircleAlert, HardDrive, Folder, LoaderCircle, PencilLine } from 'lucide-react'
 import { Shelf, nameOf, pref, readPref, type Sheet } from './shelf'
 import Machine, { strike, type Stroke } from './Machine'
@@ -7,8 +7,9 @@ import Books from './Books'
 import { version } from './version'
 import Plane from './Plane'
 import { attachCarriage } from './carriage'
-import { editRange, inputStroke } from './composition'
-import { impact, amendInk } from './impression'
+import { attachWriter } from './writer'
+import { cleanText } from './overstrike'
+import { downloadFile, savePages } from './pageExport'
 import { strikeBar } from './Typebar'
 
 const empty:Sheet={id:'start',body:'',title:'',updated:0,rev:0,archived:false}
@@ -16,7 +17,7 @@ const formatTime=new Intl.DateTimeFormat('de-DE',{day:'numeric', month:'short',y
 type Panel='list'|'more'|'status'|'name'|'books'|'design'|null
 const maxChars=250000
 const status={
-  temporary:{icon:CloudOff,label:'Ohne Speichern'},
+  temporary:{icon:Download,label:'Datei sichern'},
   loading:{icon:LoaderCircle,label:'Lade Texte …'},
   auth:{icon:CloudOff,label:'Anmeldung prüfen'},
   error:{icon:CircleAlert,label:'Nicht gespeichert'},
@@ -26,11 +27,7 @@ const status={
 }
 function desktop(){return matchMedia('(hover: hover) and (pointer: fine)').matches}
 function exportTxt(s:Sheet){
-  const link=document.createElement('a')
-  link.download=(nameOf(s).replace(/[<>:"/\\|?*\x00-\x1f]/g,'-')||'Mein Text')+'.txt'
-  link.href=URL.createObjectURL(new Blob(['\uFEFF',s.body],{type:'text/plain;charset=utf-8'}))
-  document.body.appendChild(link);link.click();link.remove()
-  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  downloadFile(nameOf(s),'txt',new Blob([cleanText(s.body,s.ink)],{type:'text/plain;charset=utf-8'}))
 }
 export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:boolean,temporary?:boolean}) {
   const storage=useRef<Shelf|null>(null)
@@ -45,7 +42,12 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
   const [archive,setArchive]=useState(false)
   const [zoom,setZoom]=useState(0)
   const [strength,setStrength]=useState(1)
-  const sensor=useRef<number|undefined>(undefined)
+  const writer=useRef<ReturnType<typeof attachWriter>|null>(null)
+  const powerSetting=useRef(strength)
+  const [pending,setPending]=useState(false)
+  const [makingPdf,setMakingPdf]=useState(false)
+  const [exportError,setExportError]=useState('')
+  useLayoutEffect(()=>{powerSetting.current=strength},[strength])
   const [mode,setMode]=useState<'normal'|'keys'|'focus'>('normal')
   const [soft,setSoft]=useState(false)
   const [shift,setShift]=useState(false)
@@ -57,7 +59,8 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
   const story=shelf?.active||empty
   const state=temporary?'temporary':shelf?.state||'loading'
   const {icon:StatusIcon,label}=status[state]
-  const words=panel==='more'?(story.body.match(/\S+/gu)||[]).length:0
+  const reading=panel==='more'?cleanText(story.body,story.ink):''
+  const words=(reading.match(/\S+/gu)||[]).length
   const openKeys=mode==='keys'
 
   useEffect(()=>{
@@ -76,7 +79,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
     function restored(e:PageTransitionEvent){
       if(temporary && e.persisted)window.location.reload()
     }
-    const flush=()=>void book.flush(true)
+    const flush=()=>{writer.current?.finish();void book.flush(true)}
     const refresh=()=>void book.refresh()
     const visible=()=>document.hidden?flush():refresh()
     window.addEventListener('online',refresh)
@@ -130,20 +133,26 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
   useLayoutEffect(()=>{
     const field=editor.current
     if(!field||!storage.current)return
+    if(field.hasAttribute('data-composing'))return
     if(field.value!==story.body){
       field.value=story.body
       carriage.current?.move(false,true)
-    }
-  },[story.id,story.body])
+    }else carriage.current?.sync()
+  },[story.id,story.body,story.ink])
   useLayoutEffect(()=>{
     const field=editor.current
-    if(!field||story.id==='start')return
+    if(!field||story.id==='start'||!storage.current)return
     if(desktop()&&!dialog.current?.open)field.focus({preventScroll:true})
     field.setSelectionRange(field.value.length,field.value.length)
     field.scrollTop=field.scrollHeight
+    const keyboard=attachWriter(field,storage.current,{
+      move:(...args)=>carriage.current?.move(...args),nextRow:()=>carriage.current?.nextRow(),
+      tap, strength:()=>powerSetting.current,notify:setMessage,pending:setPending
+    })
+    writer.current=keyboard
     const action=attachCarriage(field,()=>{if(audible.current)window.Klang?.bell()},()=>storage.current?.active.ink)
     carriage.current=action
-    return ()=>{action.dispose();carriage.current=null}
+    return ()=>{keyboard.dispose();writer.current=null;action.dispose();carriage.current=null}
   },[story.id])
   useEffect(()=>{
     const dlg=dialog.current
@@ -156,7 +165,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
     function key(e:KeyboardEvent){
       if(dialog.current?.open || e.isComposing)return
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){
-        e.preventDefault();void storage.current?.flush()
+        e.preventDefault();writer.current?.finish();void storage.current?.flush()
         if(temporary||storage.current?.state==='error'||storage.current?.state==='auth')setPanel('status')
         return
       }
@@ -169,6 +178,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
     return ()=>window.removeEventListener('keydown',key)
   },[])
   function openPanel(which:Panel){
+    writer.current?.finish();setExportError('')
     if(which==='list'||which==='books'){setArchive(false);void shelf?.refresh()}
     if(which==='name')setNewName(story.title)
     setPanel(which)
@@ -180,7 +190,8 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
     dialog.current?.close();setPanel(null);focusPaper()
   }
   function switchTo(s?:Sheet) {
-    if(!s && !story.body&&!story.title&&!story.rev){
+    writer.current?.finish()
+    if(!s && !shelf?.active.body&&!story.title&&!story.rev){
       if(editor.current)nativeMode(editor.current)
       editor.current?.focus({preventScroll:true})
       return
@@ -206,28 +217,9 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
     focusPaper()
   }
   function tap(kind:Stroke,char:string,power=.55){
-    if(sound)window.Klang?.key(kind,power,char)
+    if(audible.current)window.Klang?.key(kind,power,char)
     strike(char)
     if(kind==='letter')strikeBar(char,power)
-  }
-  function onWrite(e:FormEvent<HTMLTextAreaElement>){
-    const el=e.currentTarget, native=e.nativeEvent as InputEvent
-    const body=el.value, book=storage.current
-    if(!book || book.active.body===body)return
-    if(body.length>=maxChars)setMessage('Das Blatt ist voll. Öffne ein neues Blatt zum Weiterschreiben.')
-    const before=book.active.body
-    const range=editRange(before,body,el.selectionStart)
-    const stroke=inputStroke(before,body,el.selectionStart,native,range)
-    const power=impact(strength,sensor.current)
-    const stamp=stroke?.kind==='letter'
-    const ink=amendInk(before,book.active.ink,body,el.selectionStart,stamp?power:undefined,range)
-    book.change({body,ink})
-    const typing=!!stroke && stroke.kind!=='backspace'
-    const advance=carriage.current?.move(typing,false,stamp?56-14*power:0)
-    if(!stroke)return
-    tap(stroke.kind,stroke.ch,power)
-    if(advance && stroke.kind!=='return' && sound)window.Klang?.key('return')
-    if(el.selectionStart===body.length)el.scrollTop=el.scrollHeight
   }
   const keyPress=useCallback((key:string,pressure?:number)=>{
     const el=editor.current
@@ -237,25 +229,9 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
     if(key==='⇪'){setLocked(!locked);return}
     if(key!=='↵' && !openKeys && !matchMedia('(max-width:605px) and (min-height:685px)').matches)setMode('keys')
     const val=key==='↵'?'\n':key==='⇥'?'    ':key
-    if(val!=='⌫' && el.value.length-(el.selectionEnd-el.selectionStart)+val.length>maxChars){
-      setMessage('Das Blatt ist voll. Du kannst ein neues Blatt einlegen.');return
-    }
     if(!desktop() && !soft)el.inputMode='none'
     el.focus({preventScroll:true})
-    // Native editing keeps the physical keyboard's undo stack and selection.
-    const before=el.value
-    const range=[el.selectionStart,el.selectionEnd]
-    if(key==='⌫' && el.selectionEnd===0){if(sound)window.Klang?.key('backspace');strike('⌫');return}
-    sensor.current=pressure
-    try{document.execCommand(key==='⌫'?'delete':'insertText',false,key==='⌫'?'':val)}catch{}
-    if(el.value===before && el.selectionStart===range[0] && el.selectionEnd===range[1] && before===shelf.active.body){
-      const a=el.selectionStart,b=el.selectionEnd
-      const start=key==='⌫' && a===b ? a-(Array.from(el.value.slice(0,a)).pop()?.length||0):a
-      el.setRangeText(key==='⌫'?'':val,Math.max(0,start),b,'end')
-      el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:key==='⌫'?'deleteContentBackward':'insertText'}))
-    }
-    sensor.current=undefined
-    if(el.selectionStart===el.value.length)el.scrollTop=el.scrollHeight
+    writer.current?.key(val,pressure)
     setShift(false)
   },[shelf,sound,soft,openKeys,shift,locked])
   function nativeMode(el:HTMLTextAreaElement){
@@ -268,7 +244,22 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
   const keys=useCallback(()=>{setMode(m=>m==='keys'?'normal':'keys');focusPaper()},[focusPaper])
   function toggleFocus(){setMode(mode==='focus'?'normal':'focus');focusPaper()}
   function print(){closePanel();setTimeout(()=>window.print(),120)}
-  const hint=temporary?'Hier kannst du ausprobieren, schreiben und Bücher gestalten. Beim Neuladen oder Schließen verschwinden deine Texte und Einbände. Klimper überträgt deine Eingaben nicht. Wenn du etwas behalten möchtest, kannst du es vorher kopieren oder drucken.':
+  async function exportPdf(){
+    setMakingPdf(true);setExportError('')
+    try{await savePages(nameOf(story),story.body,story.ink)}
+    catch{setExportError('Das PDF konnte nicht erstellt werden. Über „Drucken“ kannst du das Blatt ebenfalls sichern.')}
+    finally{setMakingPdf(false)}
+  }
+  const downloads=<div className="downloads">
+    <button className="option" disabled={!story.body} onClick={()=>exportTxt(story)}>
+      <FileText/><span>Textdatei (.txt)<small>Lesefassung ohne durchgestrichene Zeichen</small></span>
+    </button>
+    <button className="option" disabled={!story.body||makingPdf} onClick={exportPdf}>
+      <Download/><span>{makingPdf?'Blatt wird gesetzt …':'Schreibmaschinenblatt (.pdf)'}<small>DIN A4 mit allen Anschlägen und Korrekturen</small></span>
+    </button>
+    {exportError&&<p role="alert">{exportError}</p>}
+  </div>
+  const hint=temporary?'Beim Neuladen oder Schließen verschwinden deine Texte und Einbände. Wähle eine Datei, um dein Blatt auf diesem Gerät zu behalten. Klimper überträgt deine Eingaben nicht.':
     state==='auth'?'Der Abgleich ist angehalten. Deine Änderungen bleiben in diesem Browser. Lade die Seite neu und melde dich bei Bedarf wieder mit demselben Konto an. Du kannst deinen Text vorher als Datei sichern.':
     state==='error'?'Mindestens ein Text konnte nicht vollständig gesichert werden. Lade die betroffenen Texte als Datei herunter, bevor du dieses Fenster schließt.':
     state==='local'?(cloud?'Dein Text ist in diesem Browser gesichert. Wenn die Verbindung wieder da ist, gleichen wir ihn automatisch ab.':'Diese Ausgabe speichert in diesem Browser auf diesem Gerät. Wenn du Browserdaten löschst oder die Programmdatei verschiebst, können Texte verloren gehen. Sichere wichtige Texte zusätzlich als Datei.'):
@@ -284,7 +275,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
         <h1 className="logo" title="Klimper – Meine Schreibmaschine">
           <span className="mark" aria-hidden="true"/>Klimper
           <svg width="20" height="22" viewBox="0 0 20 22" fill="none" stroke="#dc8152" strokeWidth="2.7" strokeLinecap="round" aria-hidden="true"><path d="M3 9 5 2m4 10 7-6m-5 12 7-1"/></svg>
-          {temporary&&<small>Ohne Speichern</small>}
+          {temporary&&<small>Nur im Tab</small>}
         </h1>
         <div className="actions">
           <button className="pill library" onClick={()=>openPanel('list')} aria-label="Meine Texte"><FolderOpen/><span>Meine Texte</span></button>
@@ -305,12 +296,14 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
           {!story.body&&<Plane/>}
           <div className={'writing '+(!story.body?'empty':'')}>
             {!story.body&&<div aria-hidden="true" className="prompt">Es war einmal …</div>}
-            <textarea aria-label="Dein Text" key={story.id} ref={editor} defaultValue={story.body} spellCheck={false} autoCorrect="off" autoCapitalize="sentences" autoComplete="off" maxLength={maxChars} readOnly={!shelf}
-              onPointerDown={e=>nativeMode(e.currentTarget)} onKeyDown={()=>{if(sound)window.Klang?.unlock()}} onInput={onWrite} onBlur={()=>{void storage.current?.flush()}}/>
+            <textarea aria-label="Dein Text" key={story.id} ref={editor} defaultValue={story.body} spellCheck={false} autoCorrect="off" autoCapitalize="sentences" autoComplete="off" maxLength={maxChars} readOnly={!shelf} aria-describedby="typing-help"
+              onPointerDown={e=>nativeMode(e.currentTarget)} onKeyDown={()=>{if(sound)window.Klang?.unlock()}} onBlur={()=>{void storage.current?.flush()}}/>
           </div>
           <div className="bend" aria-hidden="true"/>
         </article>
         <Machine press={keyPress} open={openKeys} changeView={keys} shift={shift} locked={locked}/>
+        <p id="typing-help" className="srOnly">Mit der Rücktaste gehst du zurück. Mit der Minustaste streichst du einen Buchstaben oder ein markiertes Wort durch.</p>
+        {pending&&<div className="typingProgress"><span>Klimper tippt …</span><button onClick={()=>{writer.current?.finish();focusPaper()}}>Sofort fertig</button></div>}
         {state==='auth'&&!message&&<div className="notice" role="status"><button onClick={()=>openPanel('status')}>Abgleich pausiert · Anmeldung prüfen</button></div>}
         {(message || state==='error')&&<div className="notice" role="status">{state==='error'?<button onClick={()=>openPanel('status')}>Speichern fehlgeschlagen · Text retten</button>:message}</div>}
       </section>
@@ -332,7 +325,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
           <button className="pill fresh" onClick={()=>{closePanel();switchTo()}}><Plus/>Neues Blatt</button></div>
         </>}
         {panel==='more'&&<>
-          <div className="info"><p>{words} {words===1?'Wort':'Wörter'} · {story.body.length} Zeichen</p><p>Klimper {version}</p></div>
+          <div className="info"><p>{words} {words===1?'Wort':'Wörter'} · {reading.length} Zeichen</p><p>Klimper {version}</p></div>
           <button className="option" onClick={()=>openPanel('design')}><Palette/>{story.cover?'Einband ändern':'Buch gestalten'}</button>
           <button className="option" onClick={()=>openPanel('name')}><PencilLine/>Titel ändern</button>
           <div className="row size"><span>Ansicht · 12 pt</span><button className="round" aria-label="Kleiner" disabled={zoom<=-1} onClick={()=>changeZoom(-1)}><Minus/></button><span>{100+zoom*10} %</span><button className="round" aria-label="Größer" disabled={zoom>=3} onClick={()=>changeZoom(1)}><Plus/></button></div>
@@ -342,7 +335,8 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
           </div>
           <button className="option smallOnly" onClick={()=>{closePanel();toggleFocus()}}>{mode==='focus'?<Minimize/>:<Maximize/>}{mode==='focus'?'Schreibmaschine zeigen':'Blatt vergrößern'}</button>
           <button className="option showKeys" onClick={()=>{closePanel();keys()}}><Keyboard/>{openKeys?'Tastatur absenken':'Alle Tasten zeigen'}</button>
-          {!temporary&&<button className="option" disabled={!story.body} onClick={()=>exportTxt(story)}><Download/>Als Textdatei sichern</button>}
+          {downloads}
+          <p className="correctionTip">Die Rücktaste bewegt den Wagen zurück. Mit der Minustaste streichst du einen Buchstaben oder ein markiertes Wort durch.</p>
           <button className="option" disabled={!story.body} onClick={print}><Printer/>Drucken</button>
         </>}
         {panel==='name'&&<form autoComplete="off" onSubmit={e=>{e.preventDefault();shelf?.change({title:newName.trim()});closePanel()}}>
@@ -355,8 +349,9 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
           <p>{hint}</p>
           {state==='auth'&&<button className="option" onClick={()=>window.location.reload()}><CloudOff/>Seite neu laden</button>}
           {state==='local' && cloud&&<button className="option" onClick={()=>void shelf?.refresh()}><CloudOff/>Erneut versuchen</button>}
-          {temporary?null:state==='error'?shelf?.problems.map(d=><button key={d.id} className="option rescue" onClick={()=>exportTxt(d)}><Download/>{nameOf(d)}</button>):
-            <button className="option" disabled={!story.body} onClick={()=>exportTxt(story)}><Download/>Als Textdatei sichern</button>}
+          {downloads}
+          {temporary&&<button className="option" disabled={!story.body} onClick={print}><Printer/>Drucken</button>}
+          {state==='error'&&shelf?.problems.map(d=><button key={d.id} className="option rescue" onClick={()=>exportTxt(d)}><Download/>{nameOf(d)}</button>)}
         </div>}
       </dialog>
     </main>

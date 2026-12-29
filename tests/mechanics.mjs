@@ -1,18 +1,33 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { travel,Margin,warningColumn } from '../app/mechanics.ts'
+import { travel,feed,Margin,warningColumn } from '../app/mechanics.ts'
 const point=(x,row=0)=>({row,x:x*12,width:600,pitch:12})
 test('one typewriter pitch per step, centered hammer and full carriage return',()=>{
-  assert.equal(travel(0,600,700),300)
-  assert.equal(travel(12,600,700),288)
-  assert.equal(travel(300,600,700),0)
-  assert.equal(travel(600,600,700),-300)
-  assert.equal(travel(0,600,700)-travel(600,600,700),600)
+  assert.equal(travel(0,600),300)
+  assert.equal(travel(12,600),288)
+  assert.equal(travel(300,600),0)
+  assert.equal(travel(600,600),-300)
+  assert.equal(travel(0,600)-travel(600,600),600)
 })
-test('travel keeps the paper on a small display',()=>{
-  assert.equal(travel(0,230,62),31)
-  assert.equal(travel(238,230,62),-31)
-  assert.equal(travel(0,230,-3),0)
+test('every printable cell meets the guide, even on a narrow phone',()=>{
+  for(const [desk,width,pitch] of [[320,216,9.6],[390,312,9.59375],[1536,607.5,12.48]]){
+    const count=Math.floor(width/pitch)
+    for(let i=0;i<count;i++){
+      const centre=(i+.5)*pitch
+      const x=(desk-width)/2+travel(centre,width)+centre
+      assert.ok(Math.abs(x-desk/2)<1e-8)
+    }
+    const distance=travel(pitch/2,width)-travel((count-.5)*pitch,width)
+    assert.ok(Math.abs(distance-(count-1)*pitch)<1e-8)
+  }
+})
+test('an earlier row meets the same print line as the end of a long story',()=>{
+  for(const centre of [12,36,4167.125,120.75,12]){
+    const target=213.375
+    const {padding,scroll}=feed(centre,target)
+    assert.equal(centre+padding-scroll,target)
+    assert.equal(padding*scroll,0)
+  }
 })
 test('one warning on entry into the right margin, no retrigger on same-line corrections',()=>{
   const m=new Margin()

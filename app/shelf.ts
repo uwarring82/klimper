@@ -1,3 +1,4 @@
+import { cleanText } from './overstrike.ts'
 export type Cover = {author:string;tone:number;motif:number;typeface:number;frame:number}
 export function sameCover(a?:Cover|null,b?:Cover|null) {
   if(!a || !b)return !a && !b
@@ -19,7 +20,7 @@ export type Sheet = {
 }
 
 export const blank = (): Sheet => ({id:crypto.randomUUID(),rev:0,body:'',title:'',archived:false,updated:Date.now()})
-export const nameOf = (s:Sheet) => s.title || s.body.trim().split('\n')[0].trim().slice(0,68) || 'Ohne Titel'
+export const nameOf = (s:Sheet) => s.title || cleanText(s.body,s.ink).trim().split('\n')[0].trim().slice(0,68) || 'Ohne Titel'
 export const byTime = (a:Sheet,b:Sheet)=> b.updated-a.updated
 const same = (a:Sheet,b:Sheet)=>a.body===b.body && (a.ink??null)===(b.ink??null) &&
   a.title===b.title && a.archived===b.archived && sameCover(a.cover,b.cover)
