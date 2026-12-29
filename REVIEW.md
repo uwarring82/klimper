@@ -1,4 +1,4 @@
-# Klimper 0.4.0-rc.1 · Prüfung vom 29. Dezember 2026
+# Klimper 0.4.0 · Prüfung vom 29. Dezember 2026
 
 Ausgangspunkt ist [0.3.1 bei 97243af](https://github.com/uwarring82/klimper/commit/97243af0115e75cbf318becc4262a644060ba7a8). Die damaligen 27 Tests bestanden auch vor den Änderungen. Die beiden HTML-Dateien ließen sich bereits damals aus den eingecheckten Quellen reproduzieren.
 
@@ -32,4 +32,4 @@ Für einen Text mit N UTF-16-Codeeinheiten enthält die neue Spur N Farbziffern,
 - Auf einem iPad und iPhone die lokale Datei öffnen, einen Probesatz schreiben und nach Schließen wieder öffnen. Bei einer reinen Dateivorschau keine dauerhafte Ablage voraussetzen.
 - Bei schnellem Tippen über Telefonlautsprecher und Kopfhörer die Verständlichkeit der Randglocke beurteilen.
 
-Für den Ausgangsstand wurde kein nachträglicher Release erstellt. Dieses Prüfprotokoll bezieht sich auf den Review-Branch.
+Die Browserproben wurden mit [0.4.0-rc.1](https://github.com/uwarring82/klimper/commit/381cde97ba8ed7dd48bbf782d6a33ed993dc2ec4) durchgeführt. Die Ausgabe 0.4.0 zeigt die Versionsnummer unter „Mehr“ an.

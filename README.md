@@ -6,11 +6,9 @@ Eine deutschsprachige Schreibmaschine für Geschichten, mit beweglichem Wagen un
 
 ## Ausprobieren
 
-[Prüfprotokoll für 0.4.0-rc.1](REVIEW.md) · [Bisheriger Stand 0.3.1](https://github.com/uwarring82/klimper/tree/97243af0115e75cbf318becc4262a644060ba7a8)
-
-Die folgenden Links führen zur veröffentlichten Fassung. Zum Testen eines anderen Branches dessen eigene Datei `Klimper.html` herunterladen. Für eine Probe ohne Speichern die Datei `docs/index.html` aus demselben Branch öffnen.
-
 [**Schreibmaschine öffnen**](https://uwarring82.github.io/klimper/) · [Lokale Ausgabe herunterladen](https://github.com/uwarring82/klimper/raw/main/Klimper.html)
+
+**Neu in [Klimper 0.4.0](REVIEW.md)** · Beim Korrigieren behalten die übrigen Buchstaben ihren individuellen Abdruck. Die Maschine erkennt variable Druckwerte für Stift und Finger getrennt. Bestätigt die Bildschirmtastatur ein bereits geschriebenes Wort erneut, bleibt die Maschine still.
 
 | Ausgabe | Was beim Neuladen passiert |
 | --- | --- |

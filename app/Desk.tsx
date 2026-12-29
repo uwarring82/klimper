@@ -4,6 +4,7 @@ import { LibraryBig, Palette, Plus, Volume2, VolumeX, FolderOpen, Ellipsis, Maxi
 import { Shelf, nameOf, pref, readPref, type Sheet } from './shelf'
 import Machine, { strike, type Stroke } from './Machine'
 import Books from './Books'
+import { version } from './version'
 import Plane from './Plane'
 import { attachCarriage } from './carriage'
 import { editRange, inputStroke } from './composition'
@@ -331,7 +332,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
           <button className="pill fresh" onClick={()=>{closePanel();switchTo()}}><Plus/>Neues Blatt</button></div>
         </>}
         {panel==='more'&&<>
-          <div className="info"><p>{words} {words===1?'Wort':'Wörter'} · {story.body.length} Zeichen</p></div>
+          <div className="info"><p>{words} {words===1?'Wort':'Wörter'} · {story.body.length} Zeichen</p><p>Klimper {version}</p></div>
           <button className="option" onClick={()=>openPanel('design')}><Palette/>{story.cover?'Einband ändern':'Buch gestalten'}</button>
           <button className="option" onClick={()=>openPanel('name')}><PencilLine/>Titel ändern</button>
           <div className="row size"><span>Ansicht · 12 pt</span><button className="round" aria-label="Kleiner" disabled={zoom<=-1} onClick={()=>changeZoom(-1)}><Minus/></button><span>{100+zoom*10} %</span><button className="round" aria-label="Größer" disabled={zoom>=3} onClick={()=>changeZoom(1)}><Plus/></button></div>

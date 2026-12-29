@@ -56,7 +56,9 @@ test('both editions are self-contained and demo contains no storage or network c
   const offline=readFileSync(local,'utf8')
   const page=readFileSync(demo,'utf8')
   const license=readFileSync('LICENSE','utf8')
+  const {version}=JSON.parse(readFileSync('package.json','utf8'))
   for(const html of [offline,page]){
+    assert.ok(html.includes(`<meta name="application-version" content="${version}">`))
     assert.ok(html.includes(license))
     assert.ok(html.includes('.machine .typebar'))
     const csp=html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1]

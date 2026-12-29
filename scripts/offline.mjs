@@ -2,6 +2,7 @@
 import { readFileSync as read, writeFileSync as write, readdirSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { build } from 'esbuild'
+import { version } from '../app/version.ts'
 
 const [offline='Klimper.html',demo]=process.argv.slice(2)
 const src=path=>read(path,'utf8')
@@ -41,7 +42,8 @@ async function edition(destination,temporary){
 <html lang="de"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'">
-<title>Klimper – Meine Schreibmaschine · ${temporary?'Demo ohne Speichern':'Lokale Ausgabe'}</title><link rel="icon" href="${data('favicon.svg')}">
+<meta name="application-version" content="${version}">
+<title>Klimper ${version} – Meine Schreibmaschine · ${temporary?'Demo ohne Speichern':'Lokale Ausgabe'}</title><link rel="icon" href="${data('favicon.svg')}">
 <style>${css}</style></head>
 <body><div id="root"></div><noscript>Bitte öffne diese Datei in einem Browser mit JavaScript.</noscript>
 <script>${src('public/klang.js')}</script><script>${script}</script>
