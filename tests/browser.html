@@ -30,7 +30,7 @@ async function run(){
  await tick(350)
  const keys=[],bells=[],files=[]
  const original=w.Klang
- w.Klang={...original,key:(...stroke)=>keys.push(stroke),bell:()=>bells.push(true)}
+ w.Klang={...original,key:(...stroke)=>keys.push(stroke),bell:()=>bells.push(el.value.length)}
  const makeUrl=w.URL.createObjectURL.bind(w.URL)
  w.URL.createObjectURL=blob=>{files.push(blob);return makeUrl(blob)}
  w.HTMLAnchorElement.prototype.click=function(){}
@@ -43,6 +43,14 @@ async function run(){
  el.focus()
  const table=find('.table'),machine=find('.machine')
  const width=+table.dataset.columns
+ check(width===66,'66 Pica-Stellen auf A4')
+ // Background iframes can keep a compositor animation at time zero
+ // even after its duration has elapsed. Sample the final geometry.
+ const stock=()=>['.paperFront','.paperTail'].map(s=>{
+   const part=find(s)
+   for(const a of part.getAnimations())a.finish()
+   return part.getBoundingClientRect().height
+ })
  const text='Der Fuchs tippt leise im Mondlicht.'.padEnd(width+3,'x')
  const points=[]
  function sample(){
@@ -72,7 +80,7 @@ async function run(){
  const typed=keys.filter(k=>k[0]!=='return')
  check(typed.map(k=>k[2]).join('')===text,'Ein Klangimpuls pro Diktatzeichen einschließlich Leerzeichen')
  check(w.getComputedStyle(find('.ribbonWindow')).visibility==='visible','Farbband sichtbar')
- check(keys.filter(k=>k[0]==='return').length===1 && bells.length===1,'Ein Wagenrücklauf und eine Glocke am Zeilenende')
+ check(keys.filter(k=>k[0]==='return').length===1 && bells.length===1 && bells[0]===59,'Ein Wagenrücklauf und eine Glocke nach 59 Anschlägen')
  const max=k=>Math.max(0,...points.map(p=>Math.abs(p[k])))
  result.textContent+='Kontaktproben '+points.length+', größte Abweichung x '+max('x')+' px, y '+max('y')+' px\n'
  const bad=points.filter(p=>Math.abs(p.x)>1.5||Math.abs(p.y)>1.5)
@@ -95,10 +103,14 @@ async function run(){
  const lever=find('.metal'),r=lever.getBoundingClientRect()
  const grip=d.elementFromPoint(r.left+r.width/2,r.top+r.height/2)
  check(grip===lever,'Absatzhebel im sichtbaren und anklickbaren Bereich')
+ const before=stock()
+ check(table.dataset.line==='2'&&table.dataset.column==='3','Nach 69 Anschlägen stehen drei Buchstaben in Zeile zwei')
  lever.click()
  await until(()=>el.value===text+'\n')
  await tick(320)
  check(el.value===text+'\n' && table.dataset.column==='0','Hebel löst genau einen Absatz aus')
+ const after=stock()
+ check(after[0]>before[0] && after[1]<before[1],'Vorderseite wächst und hintere Kante sinkt')
  const extra='Łukasz ž č ş ğ'
  input(el.value+extra,el.value.length+extra.length,'insertText',null)
  await until(()=>el.value.endsWith(extra))
@@ -114,6 +126,48 @@ async function run(){
  check(files.length===2,'Zwei manuelle Downloads verfügbar')
  check(await files[0].text()===text.replace('Fuchs ','')+'\n'+extra,'TXT ohne gestrichenes Wort und ohne Zusatzzeichen')
  check(files[1].type==='application/pdf' && await files[1].slice(0,8).text()==='%PDF-1.4','PDF mit gerenderten Anschlägen')
+ find('dialog[open] [aria-label="Schließen"]').click()
+ await tick(120)
+ const base=el.value
+ const story=base+'\n'.repeat(36)+'Ende\nNeu'
+ input(story,story.length,'insertText',null)
+ await until(()=>find('.typingProgress button')||el.value===story)
+ find('.typingProgress button')?.click()
+ await until(()=>el.value===story && !find('.typingProgress button'))
+ await tick(400)
+ const last=stock()
+ check(table.dataset.page==='2'&&table.dataset.line==='1'&&last[1]>before[1]&&last[0]<before[0],'Frisches Blatt für Zeile 40')
+ el.setSelectionRange(story.length-4,story.length-4)
+ await tick(260)
+ check(table.dataset.page==='1' && table.dataset.line==='39' && stock()[1]===0,'Rückwärts zu Zeile 39, hintere Papierkante in der Walze')
+ el.setSelectionRange(base.length,base.length)
+ await tick(260)
+ check(stock().every((n,i)=>Math.abs(n-after[i])<.1),'Gleicher Papiervorschub nach dem Zurückfahren')
+ el.setSelectionRange(story.length,story.length)
+ await tick(160)
+ const full=story+'\n'.repeat(38)+'m'.repeat(65)
+ input(full,full.length,'insertText',null)
+ await until(()=>find('.typingProgress button')||el.value===full)
+ find('.typingProgress button')?.click()
+ await until(()=>el.value===full && !find('.typingProgress button'))
+ await tick(240)
+ check(table.dataset.page==='2' && table.dataset.line==='39' && table.dataset.column==='65','Letzte freie Stelle auf dem zweiten Blatt')
+ const count=points.length
+ contact.observe(find('.typebar'),{attributes:true,attributeFilter:['data-contact']})
+ input(full+'Z',full.length+1,'insertText','Z')
+ await tick(450)
+ contact.disconnect()
+ if(!w.matchMedia('(prefers-reduced-motion: reduce)').matches)
+   check(points.length===count+1&&max('x')<1.5&&max('y')<1.5,'Letzter Anschlag trifft das alte Blatt vor dem Blattwechsel')
+ check(table.dataset.page==='3'&&table.dataset.line==='1'&&table.dataset.column==='0','Automatischer Blattwechsel nach der letzten Zelle')
+ el.setSelectionRange(base.length,base.length)
+ await tick(180)
+ find('.more').click()
+ await until(()=>find('dialog[open] [aria-label="Größer"]'))
+ find('dialog[open] [aria-label="Größer"]').click()
+ await tick(450)
+ check(table.dataset.columns==='66'&&table.dataset.line==='3'&&table.dataset.column===String(extra.length),'Ansichtszoom erhält das A4-Raster')
+ find('dialog[open] [aria-label="Schließen"]').click()
  w.Klang=original
  result.textContent+='Probe abgeschlossen.'
 }

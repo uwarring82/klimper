@@ -11,7 +11,7 @@ function data(file){
   if(!t)throw Error('Missing media type for '+file)
   return 'data:'+t+';base64,'+read('public/'+file).toString('base64')
 }
-const css=['app/globals.css','app/typebar.css','app/alignment.css'].map(src).join('\n')
+const css=['app/globals.css','app/typebar.css','app/alignment.css','app/paper.css'].map(src).join('\n')
   .replace(/url\(['"]?\/([^'")]+)['"]?\)/g,(_,file)=>'url("'+data(file)+'")')
 const copyrights=[src('LICENSE'),
   ...readdirSync('public/fonts').filter(f=>f.endsWith('.txt')).map(f=>src('public/fonts/'+f)),

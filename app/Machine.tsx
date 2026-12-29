@@ -48,31 +48,33 @@ function Machine({press,changeView,open,shift,locked}:{press:(key:string,pressur
     onClickCapture={e=>{if(moved.current){e.preventDefault();e.stopPropagation();moved.current=false}}}
     onPointerUp={e=>{if(start.current!==null && Math.abs(e.clientY-start.current)>28){moved.current=true;if((e.clientY<start.current)!==open)changeView()}start.current=null}}>
     <div className="track" aria-hidden="true"/>
-    <div className="back" aria-hidden="true"/>
-    <div className="bail" aria-hidden="true"><div className="scale">
-      {Array.from({length:11},(_,i)=><span key={i}>{i*10}</span>)}
-    </div></div>
-    <div className="lever" aria-hidden="true"/>
-    <div className="knurl leftKnob" aria-hidden="true"/><div className="knurl rightKnob" aria-hidden="true"/>
+    <div className="platen">
+      <div className="back" aria-hidden="true"/>
+      <div className="bail" aria-hidden="true"><div className="scale">
+        {Array.from({length:11},(_,i)=><span key={i}>{i*10}</span>)}
+      </div></div>
+      <div className="lever" aria-hidden="true"/>
+      <div className="knurl leftKnob" aria-hidden="true"/><div className="knurl rightKnob" aria-hidden="true"/>
+      <button className="metal" aria-label="Wagenrücklauf und neue Zeile" title="Absatzhebel · Neue Zeile"
+        onPointerDown={e=>{
+          e.stopPropagation()
+          if(!e.isPrimary || e.button!==0)return
+          e.preventDefault()
+          moved.current=false
+          pull.current=e.clientX
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }}
+        onPointerMove={e=>{
+          if(pull.current===null || !e.currentTarget.hasPointerCapture(e.pointerId))return
+          const angle=Math.min(24,Math.max(0,(e.clientX-pull.current)*.45))
+          e.currentTarget.parentElement?.style.setProperty('--pull',-angle+'deg')
+        }}
+        onPointerUp={release} onPointerCancel={release}
+        onClick={e=>{if(e.detail===0)press('↵')}}/>
+    </div>
     <div className="face" aria-hidden="true"/>
     <div className="pin" aria-hidden="true"/>
     <Typebar/>
-    <button className="metal" aria-label="Wagenrücklauf und neue Zeile" title="Absatzhebel · Neue Zeile"
-      onPointerDown={e=>{
-        e.stopPropagation()
-        if(!e.isPrimary || e.button!==0)return
-        e.preventDefault()
-        moved.current=false
-        pull.current=e.clientX
-        e.currentTarget.setPointerCapture(e.pointerId)
-      }}
-      onPointerMove={e=>{
-        if(pull.current===null || !e.currentTarget.hasPointerCapture(e.pointerId))return
-        const angle=Math.min(24,Math.max(0,(e.clientX-pull.current)*.45))
-        e.currentTarget.parentElement?.style.setProperty('--pull',-angle+'deg')
-      }}
-      onPointerUp={release} onPointerCancel={release}
-      onClick={e=>{if(e.detail===0)press('↵')}}/>
     <button className="case" title={open?'Tastatur absenken':'Alle Tasten zeigen'} tabIndex={-1} aria-label={open?'Tastatur absenken':'Alle Tasten zeigen'} onClick={changeView}/>
     <div aria-label="Schreibmaschinentasten" className="keybed">
       {rows.map(({letters,caps,x,y,w,h,step})=>Array.from(letters).map((normal,i)=>{

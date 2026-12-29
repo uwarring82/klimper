@@ -5,6 +5,7 @@ import { Shelf, nameOf, pref, readPref, type Sheet } from './shelf'
 import Machine, { strike, type Stroke } from './Machine'
 import Books from './Books'
 import { version } from './version'
+import { A4 } from './paper'
 import Plane from './Plane'
 import { attachCarriage } from './carriage'
 import { attachWriter } from './writer'
@@ -291,9 +292,13 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
         </div>
       </header>
       <section className="table" aria-label="Schreibtisch">
+        <div className="paperTail" aria-hidden="true">
+          <div className="reverse">{!story.body&&<Plane/>}</div>
+        </div>
         <article className={'paper '+(feed?'feed':'')} ref={paper}
           onClick={e=>{if(e.target!==editor.current){if(editor.current)nativeMode(editor.current);editor.current?.focus({preventScroll:true})}}}>
-          {!story.body&&<Plane/>}
+          <div className="paperFront" aria-hidden="true"/>
+          {!story.body&&mode==='focus'&&<Plane/>}
           <div className={'writing '+(!story.body?'empty':'')}>
             {!story.body&&<div aria-hidden="true" className="prompt">Es war einmal …</div>}
             <textarea aria-label="Dein Text" key={story.id} ref={editor} defaultValue={story.body} spellCheck={false} autoCorrect="off" autoCapitalize="sentences" autoComplete="off" maxLength={maxChars} readOnly={!shelf} aria-describedby="typing-help"
@@ -326,6 +331,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
         </>}
         {panel==='more'&&<>
           <div className="info"><p>{words} {words===1?'Wort':'Wörter'} · {reading.length} Zeichen</p><p>Klimper {version}</p></div>
+          <p className="paperSpec">DIN A4 · {A4.columns} Anschläge × {A4.rows} Zeilen · Pica 2,50 mm</p>
           <button className="option" onClick={()=>openPanel('design')}><Palette/>{story.cover?'Einband ändern':'Buch gestalten'}</button>
           <button className="option" onClick={()=>openPanel('name')}><PencilLine/>Titel ändern</button>
           <div className="row size"><span>Ansicht · 12 pt</span><button className="round" aria-label="Kleiner" disabled={zoom<=-1} onClick={()=>changeZoom(-1)}><Minus/></button><span>{100+zoom*10} %</span><button className="round" aria-label="Größer" disabled={zoom>=3} onClick={()=>changeZoom(1)}><Plus/></button></div>

@@ -1,11 +1,12 @@
 import { impression, unpackInk } from './impression.ts'
+import { A4, sheetAt } from './paper.ts'
 
-// A4 in PDF points. The 21 mm side and 22 mm top/bottom margins match @page.
-const width=595.276,height=841.89,top=22*72/25.4,left=21*72/25.4
-const pitch=7.2,leading=18
-const columns=Math.floor((width-2*left)/pitch),rows=Math.floor((height-2*top)/leading)
+const points=(mm:number)=>mm*72/25.4
+const width=+points(A4.width).toFixed(3),height=+points(A4.height).toFixed(3)
+const left=points(A4.side),pitch=points(A4.pitch)
 // Each reusable character tile includes room for diacritics and bold strikes.
 export const em=100, tileWidth=120, tileHeight=150 // 12 pt at 600 dpi
+const typeSize=12, tilePoints=typeSize*tileHeight/em
 type Raster=(glyph:string,bleed:number)=>Uint8Array
 
 // PDF RunLengthDecode. A type face consists mostly of uniform white runs.
@@ -80,11 +81,11 @@ export function paperPdf(body:string,ink:string|null|undefined,over:Map<number,s
     const id=objects.push(stream('',paper+content))
     pages.push(objects.push('<< /Type /Page /Parent 2 0 R /Contents '+id+' 0 R >>')+' 0 R')
     content=''
-    row-=rows
   }
   function stamp(glyph:string,overlay=false){
     if(/^\s+$/u.test(glyph))return
-    while(row>=rows)page()
+    const sheet=sheetAt(row)
+    while(pages.length+1<sheet.page)page()
     const d=impression(glyph.codePointAt(0)!,variants[i],grades[i])
     const dash=overlay && (glyph==='-' || glyph==='–')
     const bleed=dash ? .026 : d.bleed
@@ -97,17 +98,21 @@ export function paperPdf(body:string,ink:string|null|undefined,over:Map<number,s
     }
     const tone=Math.round(Math.max(dash ? .95 : 0,d.opacity)*100)
     tones.add(tone)
-    const w=12*tileWidth/em*(dash?1.17:1)
-    const x=left+(column+.5)*pitch+12*d.x-w/2
-    const y=height-top-(row+1)*leading-12*d.y
-    content+='q /A'+tone+' gs '+w.toFixed(3)+' 0 0 '+leading+' '+x.toFixed(3)+' '+y.toFixed(3)+' cm /G'+id+' Do Q\n'
+    // Centre each unscaled 12 pt tile on its metric cell. Paper movement
+    // determines the centres independently of the size of the typeface.
+    const w=typeSize*tileWidth/em*(dash?1.17:1)
+    const x=left+(column+.5)*pitch+typeSize*d.x-w/2
+    const y=height-points(sheet.front)-typeSize*d.y-tilePoints/2
+    content+='q /A'+tone+' gs '+w.toFixed(3)+' 0 0 '+tilePoints+' '+x.toFixed(3)+' '+y.toFixed(3)+' cm /G'+id+' Do Q\n'
   }
   for(const glyph of characters(body)){
     if(glyph==='\n' || glyph==='\r\n' || glyph==='\r'){
       if(glyph!=='\r' || body[i+1]!=='\n')row++
       column=0
     }else{
-      if(column>=columns){row++;column=0}
+      // Defer a soft return until the next cell. An explicit newline
+      // immediately after a full row already advances the paper once.
+      if(column>=A4.columns){row++;column=0}
       stamp(glyph)
       const extra=over.get(i)
       if(extra)for(const strike of characters(extra))stamp(strike,true)

@@ -8,7 +8,7 @@ Eine deutschsprachige Schreibmaschine für Geschichten, mit beweglichem Wagen un
 
 [**Schreibmaschine öffnen**](https://uwarring82.github.io/klimper/) · [Lokale Ausgabe herunterladen](https://github.com/uwarring82/klimper/raw/main/Klimper.html)
 
-**Klimper 0.5.0** · Der Wagen richtet jede Schreibstelle am Typenhebel aus. Die Tinte bleibt beim Zurückfahren auf dem Papier. Diktierte Wörter erscheinen Anschlag für Anschlag. Aus jeder Ausgabe lassen sich eine Lesefassung als TXT und das beschriebene Blatt als PDF herunterladen.
+**Klimper 0.6.0** · Auf Handy und Computer passen in der Schreibmaschine 66 Anschläge in eine Zeile. Mit jedem Zeilenvorschub wächst die beschriebene Vorderseite des A4-Blatts vor der Walze und die sichtbare Rückseite dahinter wird kürzer. Die Tinte bleibt beim Zurückfahren auf dem Papier. Diktierte Wörter erscheinen Anschlag für Anschlag.
 
 | Ausgabe | Was beim Neuladen passiert |
 | --- | --- |
@@ -20,7 +20,7 @@ Die öffentliche Seite kommt ohne Konto aus. Wer eine Geschichte behalten möcht
 - **Schreiben** – Auf das Papier tippen oder direkt mit der Tastatur beginnen. Ein Klick auf das Gehäuse zeigt die Maschinentasten, der linke Hebel beginnt eine neue Zeile. Den Hebel anklicken, antippen oder nach rechts ziehen. Fährt der Griff aus dem sichtbaren Bereich, bleibt links eine kleine Rücklauftaste erreichbar.
 - **Korrigieren** – Rücktaste und Entf bewegen den Wagen um eine Stelle zurück oder vor. Auch die Pfeiltasten oder ein Tipp aufs Blatt bringen dich an eine frühere Stelle. Ein Minus druckt über den Buchstaben. Ein ganzes Wort markieren und einmal Minus tippen streicht alle Buchstaben des Wortes durch. Ein anderer Buchstabe druckt als zusätzlicher Abdruck darüber. Die Leertaste lässt vorhandene Tinte stehen.
 - **Diktieren** – Auf das Papier tippen und in der Systemtastatur die Diktierfunktion starten. Klimper verarbeitet den bestätigten Text. Jedes Zeichen löst einen einzelnen Anschlag aus. Der Lautsprecher schaltet den Ton um. Längere Eingaben und eingefügten Text kann man mit „Sofort fertig“ zu Ende schreiben lassen. Die Spracherkennung übernimmt das Betriebssystem. Klimper selbst fordert keinen Mikrofonzugriff an.
-- **Glocke** – Einige Zeichen vor dem rechten Rand ertönt ein einzelnes Klingeln. Der Wagen kehrt beim automatischen Umbruch und bei Enter zurück.
+- **Glocke** – Sieben Stellen vor dem rechten Rand ertönt ein einzelnes Klingeln. Der Wagen kehrt beim automatischen Umbruch und bei Enter zurück.
 - **Buch binden** – Unter „Bücherregal“ auf „Buch gestalten“ tippen, eine Geschichte auswählen, den Titel eintragen und den Einband entwerfen. Zur Wahl stehen acht Farben, sechs Illustrationen, drei Schriften und drei Rahmen.
 - **Lesen** – Ein Buch aufschlagen und mit den Seitentasten oder durch Wischen blättern. „Weiterschreiben“ führt zurück zur selben Geschichte. „Aus dem Regal nehmen“ entfernt nur den Einband.
 - **Sichern** – „Meine Texte“ enthält alle aktiven Blätter. Das Archiv ist umkehrbar. Unter „Mehr“ stehen in allen Ausgaben auch beide Dateiformate und der Druck zur Wahl.
@@ -28,13 +28,19 @@ Die öffentliche Seite kommt ohne Konto aus. Wer eine Geschichte behalten möcht
 ## Zwei Fassungen aus demselben Blatt
 
 - **Textdatei (.txt)** – UTF-8 mit den geschriebenen Absätzen. Die Lesefassung lässt durchgestrichene Zeichen weg und übernimmt bei übereinander getippten Buchstaben den letzten. Gewöhnliche Bindestriche bleiben erhalten. Diese Lesefassung erscheint auch im aufgeschlagenen Buch.
-- **Schreibmaschinenblatt (.pdf)** – DIN A4 mit 66 Spalten und bis zu 39 Zeilen je Seite. Das Papier zeigt die einzelnen Abdrücke und alle Überdrucke. Die Buchstaben werden aus der eingebetteten Schrift mit 600 dpi gerendert. Das Schriftbild ist dadurch unabhängig von den Schriften auf dem Zielgerät. Für durchsuchbaren Text dient die TXT-Datei. Der Zeilenumbruch des PDF richtet sich nach A4 und kann vom Handybildschirm abweichen.
+- **Schreibmaschinenblatt (.pdf)** – Dasselbe A4-Raster wie in der Schreibmaschine mit 66 Spalten und bis zu 39 Zeilen je Seite. Das Papier zeigt die einzelnen Abdrücke und alle Überdrucke. Die Buchstaben werden aus der eingebetteten Schrift mit 600 dpi gerendert. Das Schriftbild ist dadurch unabhängig von den Schriften auf dem Zielgerät. Für durchsuchbaren Text dient die TXT-Datei.
 
 Beide Dateien entstehen direkt auf dem Gerät. Auf GitHub Pages bleibt das Blatt nur bis zum Schließen oder Neuladen im Tab. Downloads löst ausschließlich die schreibende Person aus.
 
-## Wie schlägt Klimper an?
+## Welche Maschine ist das Vorbild?
 
-Die Schrift entspricht dem klassischen **Pica-Raster**. Zehn Anschläge füllen einen Zoll, also 2,54 mm pro Buchstabe. Die eingebettete Courier Prime ist auf 12 pt mit 0,6 em Vorschub eingestellt. Zum Lesen und Korrigieren wird mit anderthalbfachem Zeilenabstand geschrieben. Die Bildschirmgröße lässt sich unter „Mehr“ ändern. Auf A4 bleiben es 12 pt bei 100 % Druckmaßstab. Die tatsächliche Größe auf dem Bildschirm hängt von Gerät und Zoom ab.
+Klimper orientiert sich am Papiereinzug und am metrischen Pica-Schreibschritt der **Paillard Hermes 3000/58**. Das Werkstatthandbuch nennt unter anderem 2,50 mm pro Anschlag und 4,24 mm für einen einfachen DIN-Zeilenschritt. Die Zahl der Stellen hängt von den eingestellten Rändern ab.
+
+Für Klimper wählen wir auf DIN A4 (210 × 297 mm) links und rechts je 22,5 mm Rand. Damit bleiben 165 mm für **66 Anschläge einschließlich Leerzeichen**. Bei anderthalbfachem Vorschub (6,36 mm) und mindestens 22 mm Rand oben und unten passen **39 Zeilen** aufs Blatt. Wagenrücklauf am Zeilenende und Blattwechsel erfolgen in Klimper automatisch. Die eingebettete Courier Prime mit 12 pt im PDF nähert das historische Schriftbild an. Die Vergrößerung unter „Mehr“ ändert nur die Bildschirmansicht.
+
+Für die Darstellung läuft das Blatt im Modell in einem Halbkreis um eine Walze mit angenommenen 31,5 mm Durchmesser. Sobald die hintere Blattkante die Walze erreicht, verschwindet sie im Einzug. Beim Zurückdrehen erscheint sie wieder.
+
+## Wie schlägt Klimper an?
 
 47 Typenhebel schwingen um feste Drehachsen zu einem gemeinsamen Druckpunkt. Das zweifarbige Band hebt sich, der Buchstabe trifft auf das Papier und der Wagen rückt weiter. Jeder Hebel hat eine geringfügige eigene Justierung. Farbe und Stärke des Abdrucks sowie die Mechanikgeräusche ändern sich mit dem Anschlag. Das Modell ist eine Annäherung an eine mechanische Schreibmaschine.
 
@@ -74,6 +80,7 @@ Der letzte Befehl erzeugt `Klimper.html` und die öffentliche Demo unter `docs/i
 | `app/Typebar.tsx` | Projektion der Hebelbewegung und Farbbandführung |
 | `app/impression.ts` und `app/ribbon.ts` | Farbstufen, Versatz und Darstellung auf Papier und im Druck |
 | `app/carriage.ts` und `app/mechanics.ts` | Gemessene Zeilenumbrüche, Wagenweg und Randwarnung |
+| `app/paper.ts` | Gemeinsames A4-Raster für Schreibmaschine und PDF, Blattposition vor und hinter der Walze |
 | `app/Books.tsx` und `app/Motif.tsx` | Regal, Umschlaggestaltung und Seitenansicht |
 | `app/shelf.ts` | Lokales Speichern, Konfliktkopien und optionale Synchronisierung |
 | `public/klang.js` | Synthetische Tastengeräusche, Wagenrücklauf und Glocke |
@@ -81,13 +88,13 @@ Der letzte Befehl erzeugt `Klimper.html` und die öffentliche Demo unter `docs/i
 
 ### Mechanik und Zugänglichkeit
 
-Der Wagen wandert auf allen Bildschirmgrößen um eine Zeichenbreite pro Anschlag. Bei wenig Platz kann ein Teil des Blattes aus dem Sichtfeld fahren. „Blatt vergrößern“ zeigt den Text zum Lesen und Positionieren ohne seitlichen Wagenweg. Die Glocke reagiert auf die tatsächliche Zeilenbreite. Auf kurzen Zeilen liegt der Warnpunkt dichter am Rand. Die App fügt für automatische Umbrüche keine zusätzlichen Zeilenumbrüche in den Text ein. Das vergrößerte Blatt, die Systemtastatur und die Bewegungseinstellung des Betriebssystems erlauben ruhiges Schreiben.
+Der Wagen wandert auf allen Bildschirmgrößen um eine Zeichenbreite pro Anschlag. Bei wenig Platz kann ein Teil des Blattes aus dem Sichtfeld fahren. „Blatt vergrößern“ zeigt den Text zum Lesen und Positionieren ohne seitlichen Wagenweg. Die App fügt für automatische Umbrüche keine zusätzlichen Zeilenumbrüche in den Text ein. Das vergrößerte Blatt, die Systemtastatur und die Bewegungseinstellung des Betriebssystems erlauben ruhiges Schreiben.
 
 ### Serverseitige Variante
 
 Die optionale Referenz in `server/` zeigt die getrennte, kontogebundene Ablage mit Revisionsprüfung. Sie ist vom lokalen Build und dessen Typprüfung ausgenommen. Sie setzt einen vertrauenswürdigen Dienst für die Anmeldung, die serverseitige Nutzeridentität, eine D1-Datenbank sowie Vinext, Drizzle und Zod voraus. Die Identitätsheader dürfen nur von einer vorgeschalteten, vertrauenswürdigen Anmeldeschicht gesetzt werden. Ein direkt erreichbarer Server darf keine vom Browser gelieferten Identitätsheader übernehmen. Die drei SQL-Dateien sind nacheinander anzuwenden. Der optionale Textwert `ink` nimmt Farbstufen, Varianten und ab 0.5.0 bei Bedarf eine weitere, durch Doppelpunkt abgetrennte JSON-Liste von Überdrucken auf. Ein Eintrag besteht aus der UTF-16-Position und den zusätzlich dort angeschlagenen Zeichen. Ältere Spuren bleiben lesbar. Vor dem Wechsel offene Fenster mit älteren Versionen schließen, da sie die Überdrucke nicht erhalten. Vor einem Update der angemeldeten Ausgabe zuerst die API-Validierung aktualisieren. Bei HTTP 401 oder 403 pausiert der Abgleich. Nach Neuladen und Anmeldung mit demselben Konto können noch ausstehende Änderungen übertragen werden. Es sind weder Zugangsdaten noch eine produktive Datenbank enthalten.
 
-Für die Browserprobe den Projektordner lokal mit `python3 -m http.server 8080 --bind 127.0.0.1` bereitstellen. Unter `/tests/browser.html` läuft die Probe bei 390 Pixel Breite, mit `?wide` bei 1180 Pixel. Sie misst beim Kontakt die Lage der Schriftzeichen, prüft die Klangereignisse, den Hebel, das Übertippen und beide Dateiausgaben. Das [Prüfprotokoll für 0.4.0](REVIEW.md) dokumentiert den vorigen Stand.
+Für die Browserprobe den Projektordner lokal mit `python3 -m http.server 8080 --bind 127.0.0.1` bereitstellen. Unter `/tests/browser.html` läuft die Probe bei 390 Pixel Breite, mit `?wide` bei 1180 Pixel. Sie misst beim Kontakt die Lage der Schriftzeichen, prüft die Klangereignisse, den Hebel, das Übertippen, beide Dateiausgaben, den Blattwechsel bis zum dritten Blatt und die Rückkehr zur ersten Seite. Das [Prüfprotokoll für 0.4.0](REVIEW.md) dokumentiert einen früheren Stand.
 
 ## Lizenz
 
@@ -97,6 +104,7 @@ Die Bilder `public/maschine.webp` und `public/tisch.webp` wurden für Klimper mi
 
 ## Quellen
 
+- [Hermes 3000/58, Werkstatthandbuch, S. 2](https://machineaecrire.ch/wp-content/uploads/2021/11/reglages_3000_58.pdf#page=2) zu Schreibschritt und Zeilenabstand, [deutsche Gebrauchsanweisung](https://sommeregger.name/typewriters/files/Hermes3000Media_manual_deutsch.pdf#page=3) zu Papiereinzug, Rücktaste und Zeilenschalthebel. Die [englische Gebrauchsanweisung](https://site.xavier.edu/polt/typewriters/Hermes3000.pdf#page=13) beschreibt die Glocke und die Randsperre. Der angenommene Walzendurchmesser stammt aus dem [Typewriter Atlas](https://typewriteratlas.com/machines/hermes-3000).
 - [Ames, Royal Portables, S. 42](https://site.xavier.edu/polt/typewriters/AmesVol2-RoyalPortables.pdf#page=20) zur synchronen Führung des Farbbands und [S. 48](https://site.xavier.edu/polt/typewriters/AmesVol2-RoyalPortables.pdf#page=26) zur Mechanik der Typenhebel. Die Abmessungen von Klimper sind an die Abbildung angepasst.
 - [IBM Wheelwriter 3, Bedienungsanleitung](https://publications.lexmark.com/publications/pdfs/2007/typewriters/Wheelwriter-3-Sys-2000.pdf) zu Pica, Elite und Zeilenvorschub.
 - [PointerEvent.pressure](https://developer.mozilla.org/en-US/docs/Web/API/PointerEvent/pressure) und [KeyboardEvent](https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent) zu den verfügbaren Eingabedaten.

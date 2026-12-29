@@ -1,0 +1,98 @@
+/* The carriage is sized from the escapement. On a small desk we see the
+   entire unloaded machine, then follow the print point across the sheet. */
+.table{
+  --sheet:210mm;
+  --stock:var(--sheet);
+  --rail:calc(var(--stock)*1.51);
+  --step:calc(var(--stock)/84);
+}
+.app:not(.focus) .table.idle{--stock:min(var(--sheet),var(--mw)*.662)}
+.table .paper{width:var(--stock);transition:bottom .47s cubic-bezier(.22,.74,.2,1)}
+.table .platen{
+  position:absolute;
+  inset:0 auto 0 calc(51.35% - var(--rail)*.5135);
+  width:var(--rail);
+  pointer-events:none;
+}
+.table .scale span{
+  left:calc(var(--rail)*.3612 - var(--stock)*.5 + var(--step)*9.5);
+  --pitch:var(--step);
+}
+/* Courier Prime has an advance of 0.599609375 em. A 2.5 mm Pica cell
+   at 12 pt is 0.59055 em. The DIN 1½ line advance is 6.36 mm. */
+.table :is(textarea,.probe,.ribbonInk),.print{
+  letter-spacing:-.009058em;
+  line-height:1.502362;
+}
+.table .probe.gauge{width:max-content;white-space:pre;word-break:normal}
+.app .table .paper .writing{
+  left:calc(50% - var(--write,165mm)/2);
+  width:var(--write,165mm);
+  right:auto;
+}
+.table .ribbonInk{width:100%!important}
+.table textarea{scrollbar-width:none}
+.table textarea::-webkit-scrollbar{display:none}
+.app:not(.focus) .table .paper{
+  top:0;
+  background:none;
+  box-shadow:none;
+}
+.app:not(.focus) .table .paper .writing{top:0}
+.app:not(.focus) .table .paper::before,.app:not(.focus) .table .paper::after{display:none}
+.app:not(.focus) .table .prompt{left:calc(50% - var(--stock)*.385)}
+/* The rear face recedes behind the black cylinder. Its projected width
+   narrows towards the free edge as that edge moves away from the viewer. */
+.paperTail{
+  position:absolute;
+  z-index:1;
+  pointer-events:none;
+  bottom:calc(var(--show) - var(--mh)*.06);
+  left:calc(50% - var(--stock)/2);
+  width:var(--stock);
+  translate:var(--shift) 0;
+  transition:bottom .47s cubic-bezier(.22,.74,.2,1);
+  filter:drop-shadow(3px 6px 6px #171e1863) drop-shadow(12px 14px 15px #16140c44);
+}
+.reverse{
+  position:absolute;
+  inset:0;
+  transform-origin:center bottom;
+  transform:perspective(2200px) rotateX(17deg);
+  border-radius:1% 1.1% 0 0 / 4px 5px 0 0;
+  background:linear-gradient(to top,#6f604b 0,#c6b99f 5%,transparent 23%),
+    linear-gradient(96deg,#ede7d7,#f9f5e8 26%,#f3edde 69%,#e0d9c7);
+  box-shadow:inset 1px 2px 2px #fffdf6,inset -2px 0 1px #bdae93a1;
+  overflow:hidden;
+}
+.paperFront{
+  position:absolute;
+  inset:auto 0 0;
+  border-radius:55% 40% 0 0 / 5px 6px 0 0;
+  pointer-events:none;
+  background:linear-gradient(99deg,#fbf8ed,#fffefa 42%,#fffdf5 85%,#f2ebdc);
+  box-shadow:0 -1px 1px #9f8c714f,0 -6px 13px #4e391833,5px -14px 34px #30281226,
+    inset 1px 2px 2px #fff,inset -1px 0 1px #c5bca4a1;
+}
+.reverse::before,.paperFront::before{
+  content:'';
+  position:absolute;
+  inset:0;
+  background:url('/fasern.svg');
+  mix-blend-mode:multiply;
+  opacity:.16;
+}
+.app:not(.focus) .paper .bend{
+  display:block;
+  height:min(calc(var(--mh)*.211),calc(var(--stock)*.115 + var(--mh)*.058));
+  background:linear-gradient(to top,#2919099e,#9d895f45 10%,#ece5cf1c 22%,
+    #fffefa59 33%,#fffefa33 46%,#97856415 65%,transparent);
+}
+.focus .paperFront,.focus .paperTail{display:none}
+.app.focus .table{overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain}
+.app.focus .table .paper{left:0;right:0;margin-inline:auto;transform:none}
+.paperSpec{font-size:.92rem;color:#48625a;margin:5px 0 18px}
+@media print{
+  @page{size:A4;margin:22mm 22.5mm}
+  .print{line-height:6.36mm;white-space:break-spaces;line-break:anywhere;word-break:break-all;orphans:1;widows:1}
+}

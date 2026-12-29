@@ -1,5 +1,7 @@
 export type Position={row:number;x:number;width:number;pitch:number}
-export const warningColumn=(columns:number)=>Math.max(1,columns-Math.min(5,Math.max(1,Math.floor(columns*.16))))
+// Hermes 3000 manual, "Margin release": the lock follows the bell
+// by approximately seven spaces. Klimper returns at that stop.
+export const warningColumn=(columns:number)=>Math.max(1,columns-7)
 
 // The type guide is fixed. Paper can extend beyond the desk, even on a phone.
 export function travel(cellCentre:number,width:number){

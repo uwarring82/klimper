@@ -1,3 +1,4 @@
+import {A4,sheetAt} from './paper'
 import {feed,Margin,travel} from './mechanics'
 import {attachRibbon} from './ribbon'
 
@@ -7,7 +8,10 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
   const paper=el.closest<HTMLElement>('.paper')!
   const machine=table.querySelector<HTMLElement>('.machine')!
   const app=table.closest<HTMLElement>('.app')!
-  const parts=[paper,...machine.querySelectorAll<HTMLElement>('.back,.lever,.metal,.bail,.knurl')]
+  const rail=machine.querySelector<HTMLElement>('.platen')!
+  const front=paper.querySelector<HTMLElement>('.paperFront')!
+  const tail=table.querySelector<HTMLElement>('.paperTail')!
+  const parts=[paper,tail,...machine.querySelectorAll<HTMLElement>('.back,.lever,.metal,.bail,.knurl')]
   const margin=new Margin()
   const probe=document.createElement('div')
   probe.setAttribute('aria-hidden','true')
@@ -16,10 +20,17 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
   const caret=new Range()
   probe.appendChild(text)
   table.appendChild(probe)
+  // Measure the loaded typeface at the current zoom, including fractional
+  // advance widths. The *number* of stops is independent of the viewport.
+  const gauge=probe.cloneNode(false) as HTMLDivElement
+  gauge.classList.add('gauge')
+  gauge.textContent='M'.repeat(A4.columns)
+  table.appendChild(gauge)
   const ribbon=attachRibbon(el,text,readInk)
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let lastBody='',lastWidth=-1,lastPos=-1,lastHeight=-1,lastFont=''
   let lastInk:string|null|undefined
+  let previousRow=-1,lastDeskWidth=-1
   let pending=0,stopped=false,held=0
   const motion:Animation[]=[]
   function releaseCarriage(){
@@ -62,8 +73,17 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
     const ink=readInk()
     force=force||ink!==lastInk
     lastInk=ink
-    const focus=app.matches('.focus'),moving=!reduced.matches && !focus
-    const width=focus?el.clientWidth:writing.getBoundingClientRect().width
+    const focus=app.matches('.focus'),moving=!focus,animate=moving&&!reduced.matches
+    const sample=gauge.getBoundingClientRect()
+    const pitch=sample.width/A4.columns
+    if(!pitch)return
+    table.classList.toggle('idle',!el.value)
+    // A small fraction of a cell absorbs browser subpixel rounding.
+    table.style.setProperty('--write',(pitch*(A4.columns+.12))+'px')
+    table.style.setProperty('--sheet',pitch*A4.width/A4.pitch+'px')
+    table.style.setProperty('--pitch',pitch+'px')
+    if(moving && table.scrollLeft)table.scrollLeft=0
+    const width=writing.getBoundingClientRect().width
     if(width<=0)return
     const pos=el.selectionDirection==='backward'?el.selectionStart:el.selectionEnd
     const css=getComputedStyle(el)
@@ -72,7 +92,7 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
     const body=el.value
     const repaint=force || lastBody!==body || lastWidth!==width || lastFont!==font
     lastPos=pos;lastWidth=width;lastBody=body;lastFont=font
-    const lh=parseFloat(css.lineHeight),pitch=parseFloat(font)*.6
+    const lh=sample.height
     probe.style.width=width+'px'
     // Include a full-width next cell so the escapement can return as soon as
     // the last available column is struck. It never enters the manuscript.
@@ -88,33 +108,45 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
     const next=cell(pos)
     const {row,x}=next
     const {bell,advance,near,columns}=margin.update({row,x,width,pitch},typing)
-    const struck=moving && flight && stamp>=0 && stamp<body.length?cell(stamp):null
+    const struck=animate && flight && stamp>=0 && stamp<body.length?cell(stamp):null
     const destination=moving && body?next.shift:0
     const desk=table.getBoundingClientRect(),sheet=paper.getBoundingClientRect()
+    lastDeskWidth=desk.width
     const frame=machine.getBoundingClientRect()
     const start=struck?.shift ?? (sheet.left+sheet.width/2-desk.left-desk.width/2)
-    const edge=desk.left-frame.left
+    const roller=rail.getBoundingClientRect(),edge=desk.left-roller.left
+    const page=sheetAt(row),prior=sheetAt(previousRow)
+    const feedChanged=previousRow>=0 && row!==previousRow
+    previousRow=row
     stopMotion()
     table.style.setProperty('--shift',destination+'px')
     table.style.setProperty('--edge',edge+'px')
-    table.style.setProperty('--pitch',pitch+'px')
+    table.dataset.page=String(page.page)
+    table.dataset.line=String(page.line+1)
     table.dataset.column=String(Math.round(x/pitch))
     table.dataset.columns=String(columns)
     table.dataset.row=String(row)
     table.classList.toggle('near',near && !!body)
-    table.classList.toggle('edgeReturn',destination+frame.width*.025<edge+17)
+    table.classList.toggle('edgeReturn',destination+roller.width*.025<edge+17)
     if(bell){
       ring()
       const pin=machine.querySelector('.pin')
-      if(moving)pin?.animate([{scale:'1'},{scale:'1.55',filter:'brightness(1.7)'},{scale:'1'}],{duration:480})
+      if(animate)pin?.animate([{scale:'1'},{scale:'1.55',filter:'brightness(1.7)'},{scale:'1'}],{duration:480})
     }
     // Register the selected line, not the last line, against the slug. Use
     // the same 12% image coordinate as Typebar and account for zoom & insets.
-    const free=table.clientHeight-frame.height*.64
-    const initial=app.matches('.soft')?0:Math.max(0,Math.min(lh*5,free*.32))
-    const gap=moving?Math.max(0,initial-row*lh):0
-    table.style.setProperty('--paper-gap',gap+'px')
-    table.style.setProperty('--turned',(-row*lh%220).toFixed(1)+'px')
+    // The front meets the impact line. The back is seen at an angle
+    // behind the platen. Preserve one projection throughout each feed.
+    const scale=sheet.width/A4.width
+    const projected=Math.min(scale*.84,Math.max(0,frame.top+frame.height*.06-desk.top-24)/sheetAt(0).back)
+    const faceHeight=(mm:number)=>mm*scale+frame.height*.058+'px'
+    const tailHeight=(mm:number)=>mm*projected+'px'
+    front.style.height=faceHeight(page.front)
+    tail.style.height=tailHeight(page.back)
+    // A story can span several sheets. Never show ink from the preceding
+    // page on the rear of the current one. Focus mode reads the whole text.
+    ribbon.cover.style.clipPath=moving && page.page>1?
+      'inset(max(0px, 100% - '+((page.line+1)*lh+1)+'px) 0 0)':''
     const area=writing.getBoundingClientRect()
     lastHeight=area.height
     const {padding,scroll}=moving?feed(next.y,frame.top+frame.height*.12-area.top):{padding:4,scroll:0}
@@ -127,8 +159,12 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
     table.style.setProperty('--first',padding+'px')
     if(moving)el.scrollTop=scroll
     else if(pos===body.length && (typing||force))el.scrollTop=el.scrollHeight
-    ribbon.render(repaint,stamp,moving?flight:0)
-    if(moving){
+    if(focus && body){
+      const offset=sheet.left-desk.left+(sheet.width-width)/2+x
+      if(offset<0 || offset+pitch>desk.width)table.scrollLeft+=offset-desk.width/2
+    }
+    ribbon.render(repaint,stamp,animate?flight:0)
+    if(animate){
       const timing={duration:advance?170:typing?29:115,fill:'backwards' as const,easing:'cubic-bezier(.14,.66,.23,1)'}
       if(Math.abs(start-destination)>.05){
         for(const target of parts){
@@ -136,13 +172,31 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
           motion.push(target.animate([start,destination].map(dx=>({translate:Math.max(min,dx)+'px 0'})),timing))
         }
       }
-      if(advance){
-        const distance=struck?next.y-struck.y:lh
+      if(feedChanged){
+        const same=page.page===prior.page
+        if(same){
+          motion.push(front.animate([{height:faceHeight(prior.front)},{height:front.style.height}],timing))
+          motion.push(tail.animate([{height:tailHeight(prior.back)},{height:tail.style.height}],timing))
+        }else{
+          // At the last cell of a sheet the old face, its ink and the
+          // final strike stay together until the bar lifts away.
+          if(struck){
+            const lift={...timing,duration:55}
+            motion.push(front.animate([{height:faceHeight(prior.front),opacity:1},{height:faceHeight(prior.front),opacity:0}],lift))
+            motion.push(tail.animate([{opacity:0},{opacity:1}],timing))
+            motion.push(ribbon.cover.animate([{clipPath:'inset(0px)',opacity:1},{clipPath:'inset(0px)',opacity:0}],lift))
+          }else{
+            for(const target of [front,tail])motion.push(target.animate([{opacity:.55},{opacity:1}],timing))
+          }
+        }
+        const distance=struck?next.y-struck.y:same?(page.line-prior.line)*lh:0
         for(const target of [el,ribbon.cover]){
           motion.push(target.animate([{translate:'0 '+distance+'px'},{translate:'0 0'}],timing))
         }
         machine.querySelectorAll('.knurl').forEach(n=>motion.push(n.animate(
-          [{backgroundPositionY:'0px'},{backgroundPositionY:'15px'}],timing)))
+          [{backgroundPositionY:'0px'},{backgroundPositionY:(distance<0?-15:15)+'px'}],timing)))
+      }
+      if(advance){
         const lever=machine.querySelector('.lever')
         if(lever)motion.push(lever.animate([{rotate:'0deg'},{rotate:'-19deg',offset:.27},{rotate:'0deg'}],timing))
       }
@@ -167,7 +221,7 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
   }
   const obs=new ResizeObserver(()=>{
     const area=writing.getBoundingClientRect()
-    if(lastWidth!==area.width || lastHeight!==area.height)resized()
+    if(lastWidth!==area.width || lastHeight!==area.height || lastDeskWidth!==table.clientWidth)resized()
   })
   obs.observe(writing);obs.observe(table)
   const view=new MutationObserver(resized)
@@ -183,7 +237,7 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
     machine.removeEventListener('klimper-release',releaseCarriage)
     document.removeEventListener('selectionchange',position)
     el.removeEventListener('selectionchange',position)
-    reduced.removeEventListener('change',resized);probe.remove()
+    reduced.removeEventListener('change',resized);probe.remove();gauge.remove()
     ribbon.dispose()
   }}
 }
