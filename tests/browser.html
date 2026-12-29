@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>Klimper · Browserprobe</title>
+<style>
+  body{font:16px/1.5 system-ui;background:#f9f8ef;color:#14352b;display:flex;gap:32px;align-items:flex-start}
+  iframe{border:0;flex-shrink:0}pre{white-space:pre-wrap}
+</style>
+<iframe title="Testgerät" width="390" height="844" src="../docs/index.html"></iframe>
+<section><h1>Browserprobe</h1><p>Simulierte Eingabe mit InputEvent, kein physischer Gboard-Test.</p><pre id="report" role="status"></pre></section>
+<script>
+const frame=document.querySelector('iframe')
+const result=document.querySelector('#report')
+function check(ok,label){
+  result.textContent+=(ok?'✓ ':'✗ ')+label+'\n'
+  if(!ok)throw new Error(label)
+}
+function tick(ms=35){return new Promise(done=>setTimeout(done,ms))}
+async function run(){
+ const w=frame.contentWindow,d=frame.contentDocument
+ for(let i=0;i<100&&!d.querySelector('textarea.inkReady');i++)await tick()
+ const el=d.querySelector('textarea')
+ check(!!el,'Schreibmaschine geladen')
+ const marks=()=>[...d.querySelectorAll('.ribbonInk span')].map(e=>[e.textContent,e.style.cssText])
+ await d.fonts.ready
+ const keys=[],bells=[]
+ const original=w.Klang
+ w.Klang={...original,key:(...stroke)=>keys.push(stroke),bell:()=>bells.push(true)}
+ const input=(str,caret,type='insertCompositionText',data=str)=>{
+  el.value=str
+  el.setSelectionRange(caret,caret)
+  el.dispatchEvent(new w.InputEvent('input',{bubbles:true,inputType:type,data,isComposing:type==='insertCompositionText'}))
+ }
+ el.focus()
+ const text='Der Fuchs tippt leise im Mondlicht.'
+ el.dispatchEvent(new w.CompositionEvent('compositionstart',{bubbles:true}))
+ for(let i=1;i<=text.length;i++)input(text.slice(0,i),i)
+ el.dispatchEvent(new w.CompositionEvent('compositionend',{bubbles:true,data:text}))
+ input(text,text.length,'insertText')
+ const typed=keys.filter(k=>k[0]!=='return')
+ check(typed.length===text.length,'Genau ein Impuls je Eingabe, keiner beim doppelten Abschluss')
+ check(typed.map(k=>k[2]).join('')===text,'Anschlag aus Textänderung statt ganzem Wort')
+ check(w.getComputedStyle(d.querySelector('.ribbonWindow')).visibility==='visible','Farbband sichtbar')
+ check(keys.filter(k=>k[0]==='return').length===1,'Genau ein automatischer Wagenrücklauf')
+ check(bells.length===1,'Einmalige Randglocke beim Umbruch')
+ const before=marks()
+ input('X'+text,1,'insertText','X')
+ check(JSON.stringify(marks().slice(1))===JSON.stringify(before),'Einfügen verändert vorhandene Abdrücke nicht')
+ input(text,0,'deleteContentBackward',null)
+ check(JSON.stringify(marks())===JSON.stringify(before),'Löschen erhält alle Abdrücke')
+ const oldCount=keys.length
+ input('Łukasz ž č ş ğ',14,'insertFromPaste')
+ check(oldCount===keys.length,'Einfügen aus der Zwischenablage bleibt stumm')
+ await d.fonts.ready
+ check(d.fonts.check('16px Courier','ŁłŞşĞğČčŽž'),'Schrifterweiterung geladen')
+ const widths=[...d.querySelectorAll('.ribbonInk span')].map(e=>e.getBoundingClientRect().width)
+ check(Math.max(...widths)-Math.min(...widths)<.1,'Gleiche Zeichenbreite im erweiterten Alphabet')
+ w.Klang=original
+ result.textContent+='Probe abgeschlossen.'
+}
+frame.addEventListener('load',()=>run().catch(e=>{result.textContent+='Fehler: '+e.message}))
+</script>
+</html>

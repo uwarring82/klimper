@@ -1,3 +1,4 @@
+import {faces} from './keymap'
 import { memo, useEffect, useRef } from 'react'
 
 type Vec = [number, number, number]
@@ -26,13 +27,7 @@ function geometry(angle: number) {
 }
 
 // Interleave the physical QWERTZ rows. Both faces of a key share one lever.
-const rows = [
-  ['^1234567890ß´', '°!"§$%&/()=?`'],
-  ['qwertzuiopü+', 'QWERTZUIOPÜ*'],
-  ['asdfghjklöä#', "ASDFGHJKLÖÄ'"],
-  ['yxcvbnm,.-', 'YXCVBNM;:_']
-]
-const keys = rows.flatMap(([lower,upper],row) =>
+const keys = faces.flatMap(([lower,upper],row) =>
   Array.from(lower, (key,i) => ({key, shift:upper[i], x:i+[0,1.52,1.71,2.25][row]}))
 ).sort((a,b) => a.x-b.x)
 const bars = new Map<string, ReturnType<typeof geometry>>()

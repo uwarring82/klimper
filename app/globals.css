@@ -1,6 +1,7 @@
 @font-face{font-family:DM;src:url('/fonts/dm-sans.woff2') format('woff2');font-weight:100 1000;font-display:swap}
 @font-face{font-family:Klimper;src:url('/fonts/leckerli-one.woff2') format('woff2');font-display:swap}
 @font-face{font-family:Courier;src:url('/fonts/courier-prime.woff2') format('woff2');font-display:swap}
+@font-face{font-family:Courier;src:url('/fonts/courier-prime-latin-ext.woff2') format('woff2');font-display:swap;unicode-range:U+100-130,U+132-137,U+139-148,U+14A-151,U+154-17E,U+192,U+218-21B,U+237,U+2C7,U+2DD,U+1E80-1E85,U+1EF2-1EF3,U+2020,U+20A3,U+20A9}
 @font-face{font-family:Spezial;src:url('/fonts/special-elite.woff2') format('woff2');font-display:swap}
 :root{color-scheme:light;--green:#1f5147;--ink:#203b34;--cream:#fcfaf2;--view:100dvh;--offset:0px;--soft:#eef1e8;--line:#dbded4}
 *{box-sizing:border-box}
@@ -340,8 +341,6 @@ textarea,.probe,.ribbonInk,.print{font-kerning:none;font-variant-ligatures:none;
 textarea,.ribbonInk,.print,.probe{letter-spacing:.000390625em}
 textarea.inkReady{color:transparent;-webkit-text-fill-color:transparent}
 textarea.inkReady::selection{background:#b4d7cc;color:transparent;-webkit-text-fill-color:transparent}
-textarea.composing{color:#28261f;-webkit-text-fill-color:#28261f}
-textarea.composing~.ribbonWindow{visibility:hidden}
 @media (forced-colors:active){.ribbonWindow{display:none}textarea.inkReady{color:CanvasText;-webkit-text-fill-color:CanvasText}}
 @media (pointer:coarse){.app .writing,.app .probe{--size:max(16px,calc(12pt * var(--magnification,1)))}}
 /* This rule moves with the paper. Its zero is the first printable column. */
@@ -363,3 +362,15 @@ textarea.composing~.ribbonWindow{visibility:hidden}
 @media(max-width:760px){.demo .logo small{right:0;font-size:.66rem}}
 @media(max-width:367px){.demo .logo small{font-size:.61rem}}
 @media(max-height:570px){.demo .logo{margin-top:-7px}.demo .logo small{top:89%;font-size:.64rem}}
+
+/* Compact the mechanism above the system keyboard, leaving the native
+   editor and its composition/candidate UI in control of text input. */
+.app.soft:not(.focus){--mw:min(132vw,1200px);--mh:min(calc(var(--mw)*.60),calc(var(--view)*.74));--show:calc(var(--mh)*.39);--sw:min(93vw,calc(var(--mw)*.707));--inset:7%}
+.soft:not(.focus) .machine{display:block;pointer-events:none}
+.soft:not(.focus) .machine button{display:none}
+.soft:not(.focus) .paper{bottom:calc(var(--show) - var(--mh)*.178)}
+.soft:not(.focus) .paper .writing{bottom:var(--print-line)}
+.save.auth{color:#91411f}
+.physical .legend{position:absolute;inset:4% 5% 13%;border-radius:25%;display:flex;flex-direction:column;justify-content:center;align-items:center;background:linear-gradient(100deg,#eed9ab,#f9e9c9 47%,#efd7a7);font:700 calc(var(--mw)*.016)/.92 Arial,sans-serif;pointer-events:none;color:#402919}
+.physical .legend small{font-size:.88em}
+.physical:active .legend{filter:sepia(.4) saturate(2) brightness(.93)}

@@ -1,11 +1,12 @@
 'use client'
-import { useState, useEffect, useRef, useReducer, useLayoutEffect, type FormEvent } from 'react'
+import { useCallback, useState, useEffect, useRef, useReducer, useLayoutEffect, type FormEvent } from 'react'
 import { LibraryBig, Palette, Plus, Volume2, VolumeX, FolderOpen, Ellipsis, Maximize, Minimize, CloudCheck, CloudUpload, CloudOff, Check, X, FileText, Download, Printer, Archive, ArchiveRestore, Minus, Keyboard, CircleAlert, HardDrive, Folder, LoaderCircle, PencilLine } from 'lucide-react'
 import { Shelf, nameOf, pref, readPref, type Sheet } from './shelf'
 import Machine, { strike, type Stroke } from './Machine'
 import Books from './Books'
 import Plane from './Plane'
 import { attachCarriage } from './carriage'
+import { editRange, inputStroke } from './composition'
 import { impact, amendInk } from './impression'
 import { strikeBar } from './Typebar'
 
@@ -16,6 +17,7 @@ const maxChars=250000
 const status={
   temporary:{icon:CloudOff,label:'Ohne Speichern'},
   loading:{icon:LoaderCircle,label:'Lade Texte …'},
+  auth:{icon:CloudOff,label:'Anmeldung prüfen'},
   error:{icon:CircleAlert,label:'Nicht gespeichert'},
   local:{icon:HardDrive,label:'Auf diesem Gerät'},
   saving:{icon:CloudUpload,label:'Speichere …'},
@@ -154,7 +156,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
       if(dialog.current?.open || e.isComposing)return
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){
         e.preventDefault();void storage.current?.flush()
-        if(temporary||storage.current?.state==='error')setPanel('status')
+        if(temporary||storage.current?.state==='error'||storage.current?.state==='auth')setPanel('status')
         return
       }
       if(e.key==='Escape'){setMode('normal');return}
@@ -170,9 +172,9 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
     if(which==='name')setNewName(story.title)
     setPanel(which)
   }
-  function focusPaper(){
+  const focusPaper=useCallback(()=>{
     if(desktop())editor.current?.focus({preventScroll:true})
-  }
+  },[])
   function closePanel(){
     dialog.current?.close();setPanel(null);focusPaper()
   }
@@ -210,23 +212,23 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
   function onWrite(e:FormEvent<HTMLTextAreaElement>){
     const el=e.currentTarget, native=e.nativeEvent as InputEvent
     const body=el.value, book=storage.current
-    if(!book)return
+    if(!book || book.active.body===body)return
     if(body.length>=maxChars)setMessage('Das Blatt ist voll. Öffne ein neues Blatt zum Weiterschreiben.')
-    const silent=!!native.isComposing || /Paste|Drop|history|delete/i.test(native.inputType) || (native.data?.length??0)>2
-    const erased=native.inputType?.startsWith('delete')||false
-    const ch=erased?'⌫':native.data||body[el.selectionStart-1]||''
-    const kind=erased?'backspace':ch==='\n'?'return':/^\s+$/.test(ch)?'space':'letter'
+    const before=book.active.body
+    const range=editRange(before,body,el.selectionStart)
+    const stroke=inputStroke(before,body,el.selectionStart,native,range)
     const power=impact(strength,sensor.current)
-    const stamp=!silent && kind==='letter'
-    const ink=amendInk(book.active.body,book.active.ink,body,el.selectionStart,stamp?power:undefined)
+    const stamp=stroke?.kind==='letter'
+    const ink=amendInk(before,book.active.ink,body,el.selectionStart,stamp?power:undefined,range)
     book.change({body,ink})
-    const advance=carriage.current?.move(!silent,false,stamp?56-14*power:0)
-    if(silent&&!erased)return
-    tap(kind,ch,power)
-    if(advance && ch!=='\n' && sound)window.Klang?.key('return')
+    const typing=!!stroke && stroke.kind!=='backspace'
+    const advance=carriage.current?.move(typing,false,stamp?56-14*power:0)
+    if(!stroke)return
+    tap(stroke.kind,stroke.ch,power)
+    if(advance && stroke.kind!=='return' && sound)window.Klang?.key('return')
     if(el.selectionStart===body.length)el.scrollTop=el.scrollHeight
   }
-  function keyPress(key:string,pressure?:number){
+  const keyPress=useCallback((key:string,pressure?:number)=>{
     const el=editor.current
     if(!el || !shelf)return
     if(sound)window.Klang?.unlock()
@@ -242,7 +244,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
     // Native editing keeps the physical keyboard's undo stack and selection.
     const before=el.value
     const range=[el.selectionStart,el.selectionEnd]
-    if(key==='⌫' && el.selectionEnd===0){tap('backspace','⌫');return}
+    if(key==='⌫' && el.selectionEnd===0){if(sound)window.Klang?.key('backspace');strike('⌫');return}
     sensor.current=pressure
     try{document.execCommand(key==='⌫'?'delete':'insertText',false,key==='⌫'?'':val)}catch{}
     if(el.value===before && el.selectionStart===range[0] && el.selectionEnd===range[1] && before===shelf.active.body){
@@ -254,7 +256,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
     sensor.current=undefined
     if(el.selectionStart===el.value.length)el.scrollTop=el.scrollHeight
     setShift(false)
-  }
+  },[shelf,sound,soft,openKeys,shift,locked])
   function nativeMode(el:HTMLTextAreaElement){
     if(el.inputMode==='none'){
       el.blur()
@@ -262,10 +264,11 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
     }
     if(sound)window.Klang?.unlock()
   }
-  function keys(){setMode(openKeys?'normal':'keys');focusPaper()}
+  const keys=useCallback(()=>{setMode(m=>m==='keys'?'normal':'keys');focusPaper()},[focusPaper])
   function toggleFocus(){setMode(mode==='focus'?'normal':'focus');focusPaper()}
   function print(){closePanel();setTimeout(()=>window.print(),120)}
   const hint=temporary?'Hier kannst du ausprobieren, schreiben und Bücher gestalten. Beim Neuladen oder Schließen verschwinden deine Texte und Einbände. Klimper überträgt deine Eingaben nicht. Wenn du etwas behalten möchtest, kannst du es vorher kopieren oder drucken.':
+    state==='auth'?'Der Abgleich ist angehalten. Deine Änderungen bleiben in diesem Browser. Lade die Seite neu und melde dich bei Bedarf wieder mit demselben Konto an. Du kannst deinen Text vorher als Datei sichern.':
     state==='error'?'Mindestens ein Text konnte nicht vollständig gesichert werden. Lade die betroffenen Texte als Datei herunter, bevor du dieses Fenster schließt.':
     state==='local'?(cloud?'Dein Text ist in diesem Browser gesichert. Wenn die Verbindung wieder da ist, gleichen wir ihn automatisch ab.':'Diese Ausgabe speichert in diesem Browser auf diesem Gerät. Wenn du Browserdaten löschst oder die Programmdatei verschiebst, können Texte verloren gehen. Sichere wichtige Texte zusätzlich als Datei.'):
     state==='saved'?'Deine Texte werden beim Schreiben automatisch gesichert. Auf einem anderen Gerät findest du sie mit demselben Konto unter „Meine Texte“.':
@@ -302,11 +305,12 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
           <div className={'writing '+(!story.body?'empty':'')}>
             {!story.body&&<div aria-hidden="true" className="prompt">Es war einmal …</div>}
             <textarea aria-label="Dein Text" key={story.id} ref={editor} defaultValue={story.body} spellCheck={false} autoCorrect="off" autoCapitalize="sentences" autoComplete="off" maxLength={maxChars} readOnly={!shelf}
-              onPointerDown={e=>nativeMode(e.currentTarget)} onKeyDown={()=>{if(sound)window.Klang?.unlock()}} onInput={onWrite} onCompositionStart={e=>e.currentTarget.classList.add("composing")} onCompositionEnd={e=>e.currentTarget.classList.remove("composing")} onBlur={()=>{void storage.current?.flush()}}/>
+              onPointerDown={e=>nativeMode(e.currentTarget)} onKeyDown={()=>{if(sound)window.Klang?.unlock()}} onInput={onWrite} onBlur={()=>{void storage.current?.flush()}}/>
           </div>
           <div className="bend" aria-hidden="true"/>
         </article>
         <Machine press={keyPress} open={openKeys} changeView={keys} shift={shift} locked={locked}/>
+        {state==='auth'&&!message&&<div className="notice" role="status"><button onClick={()=>openPanel('status')}>Abgleich pausiert · Anmeldung prüfen</button></div>}
         {(message || state==='error')&&<div className="notice" role="status">{state==='error'?<button onClick={()=>openPanel('status')}>Speichern fehlgeschlagen · Text retten</button>:message}</div>}
       </section>
       <dialog className={inBooks?'bookDialog':''} ref={dialog} aria-labelledby="dialog-title" onCancel={()=>setPanel(null)}
@@ -348,6 +352,7 @@ export default function Desk({scope,cloud,temporary=false}:{scope:string,cloud:b
         </form>}
         {panel==='status'&&<div className="statusContent">
           <p>{hint}</p>
+          {state==='auth'&&<button className="option" onClick={()=>window.location.reload()}><CloudOff/>Seite neu laden</button>}
           {state==='local' && cloud&&<button className="option" onClick={()=>void shelf?.refresh()}><CloudOff/>Erneut versuchen</button>}
           {temporary?null:state==='error'?shelf?.problems.map(d=><button key={d.id} className="option rescue" onClick={()=>exportTxt(d)}><Download/>{nameOf(d)}</button>):
             <button className="option" disabled={!story.body} onClick={()=>exportTxt(story)}><Download/>Als Textdatei sichern</button>}

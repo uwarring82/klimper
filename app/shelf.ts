@@ -39,6 +39,7 @@ export class Shelf {
   private seen=false
   private pendingAt=0
   private loading=true
+  private authRequired=false
   connected=false
   message=''
   cloud:boolean
@@ -83,6 +84,7 @@ export class Shelf {
   get state(){
     if(this.problems.length) return 'error'
     if(!this.cloud) return 'local'
+    if(this.authRequired) return 'auth'
     if([...this.docs.values()].some(s=>s.dirty)) return this.connected?'saving':'local'
     if(!this.connected) return this.loading?'loading':'local'
     return 'saved'
@@ -137,7 +139,7 @@ export class Shelf {
     if(this.active.id===base.id) this.active=next.archived?(this.list()[0]||blank()):next
     this.persist(next,base)
     this.update()
-    if(this.cloud){
+    if(this.cloud && !this.authRequired){
       if(!this.pendingAt) this.pendingAt=Date.now()
       clearTimeout(this.timer)
       this.timer=setTimeout(()=>void this.flush(),Math.max(0,Math.min(650,this.pendingAt+3000-Date.now())))
@@ -150,19 +152,32 @@ export class Shelf {
     if(this.active.id===doc.id)this.active=copy
     this.message='Zwei Fassungen gefunden. Beide liegen unter „Meine Texte“.'
   }
+  // A new sign-in can select a different account. Only a fresh page load
+  // should establish the next owner scope and resume its pending edits.
+  private checkAccess(response:Response){
+    if(response.status===401 || response.status===403){
+      this.authRequired=true
+      this.connected=false
+      clearTimeout(this.timer)
+      clearTimeout(this.retry)
+    }
+    return !this.authRequired && !this.stopped
+  }
   private offline(){
+    if(this.authRequired || this.stopped)return
     this.connected=false
     clearTimeout(this.retry)
-    if(!this.stopped) this.retry=setTimeout(()=>void this.refresh(),12000)
+    this.retry=setTimeout(()=>void this.refresh(),12000)
   }
   async refresh(){
-    if(!this.cloud || this.stopped || this.pulling) return
+    if(!this.cloud || this.stopped || this.pulling || this.authRequired) return
     this.pulling=true
     try{
       const response=await fetch('/api/texte',{cache:'no-store',signal:AbortSignal.timeout(10000)})
+      if(!this.checkAccess(response))return
       if(!response.ok) throw Error()
       const rows:Sheet[]=await response.json()
-      if(this.stopped)return
+      if(this.stopped || this.authRequired)return
       this.connected=true
       for(const row of rows){
         const old=this.docs.get(row.id)
@@ -180,7 +195,7 @@ export class Shelf {
     finally{this.pulling=false;this.loading=false;this.update()}
   }
   async flush(leaving=false){
-    if(this.sending || !this.cloud || this.stopped)return
+    if(this.sending || !this.cloud || this.stopped || this.authRequired)return
     this.sending=true
     this.pendingAt=0
     clearTimeout(this.timer)
@@ -194,13 +209,14 @@ export class Shelf {
         const data=JSON.stringify(sent)
         const res=await fetch('/api/texte',{method:'POST',headers:{'Content-Type':'application/json'},body:data,
           keepalive:leaving && new Blob([data]).size<58000,signal:AbortSignal.timeout(12000)})
+        if(!this.checkAccess(res))break
         if(res.status===400 || res.status===413){
           if(this.docs.get(id)===sent)sent.rejected=true
           continue
         }
         if(!res.ok && res.status!==409)throw Error()
         const saved:Sheet|null=await res.json()
-        if(this.stopped)break
+        if(this.stopped || this.authRequired)break
         const current=this.docs.get(id)!
         this.connected=true
         if(res.status===409){

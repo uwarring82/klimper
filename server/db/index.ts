@@ -1,13 +1,9 @@
-import { env } from "cloudflare:workers";
-import { drizzle } from "drizzle-orm/d1";
-import * as schema from "./schema";
+import { drizzle } from 'drizzle-orm/d1'
+import { env } from 'cloudflare:workers'
+import { stories } from './schema'
 
-export function getDb() {
-  if (!env.DB) {
-    throw new Error(
-      "Cloudflare D1 binding `DB` is unavailable. Set the `d1` field in .openai/hosting.json to `DB` or let your control plane inject the real binding values before using the database."
-    );
-  }
-
-  return drizzle(env.DB, { schema });
+export function getDb(){
+  const binding=env.DB
+  if(!binding)throw new Error('D1-Bindung DB fehlt')
+  return drizzle(binding,{schema:{stories}})
 }

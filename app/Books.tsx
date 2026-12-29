@@ -61,7 +61,7 @@ export default function Books({temporary,shelf,direct,close,write}:{temporary:bo
   const [view,setView]=useState<'shelf'|'design'|'read'>(direct?'design':'shelf')
   const [chosen,setChosen]=useState(shelf.active)
   const [design,setDesign]=useState<Cover>(chosen.cover||first)
-  const [title,setTitle]=useState(chosen.title||(chosen.body?nameOf(chosen):''))
+  const [title,setTitle]=useState(chosen.title)
   const [note,setNote]=useState('')
   const books=shelf.list().filter(s=>s.cover)
   const current=shelf.docs.get(chosen.id)||chosen
@@ -70,7 +70,7 @@ export default function Books({temporary,shelf,direct,close,write}:{temporary:bo
   const root=useRef<HTMLElement>(null)
   function edit(doc:Sheet){
     setChosen(doc);setDesign(doc.cover||first)
-    setTitle(doc.title||(doc.body?nameOf(doc):''));setView('design');setNote('')
+    setTitle(doc.title);setView('design');setNote('')
   }
   function bind(){
     // The same manuscript stays editable in the writer after binding.
@@ -143,4 +143,10 @@ export default function Books({temporary,shelf,direct,close,write}:{temporary:bo
     </>}
   </section>
 }
-function displayTitle(s:Sheet){return s.body.trim()?nameOf({...s,title:''}):'Mein erstes Buch'}
+function displayTitle(s:Sheet){
+  const firstLine=s.body.trim().split('\n',1)[0]
+  if(!firstLine)return 'Mein erstes Buch'
+  if(firstLine.length<=68)return firstLine
+  const head=Array.from(firstLine.slice(0,66)).join('').replace(/[\ud800-\udbff]$/,'')
+  return (head.replace(/\s+\S*$/,'')||head)+'…'
+}

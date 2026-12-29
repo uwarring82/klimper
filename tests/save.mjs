@@ -255,3 +255,79 @@ test('replacing text without density data clears outdated ink',()=>{
   desk.change({body:'Tau'})
   assert.equal(shelf(false).active.ink,null)
 })
+
+test('a sign-in failure stops retries, including a queued offline timer',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  let requests=0
+  global.fetch=async()=>{
+    requests++
+    if(requests===1)throw Error('offline')
+    return new Response(null,{status:401})
+  }
+  const desk=shelf()
+  await tick()
+  assert.equal(desk.state,'local')
+  desk.change({body:'Entwurf'})
+  await desk.refresh()
+  assert.equal(desk.state,'auth')
+  desk.change({body:'Weitergeschrieben'})
+  t.mock.timers.tick(13000)
+  await tick()
+  await desk.flush(true)
+  await desk.refresh()
+  assert.equal(requests,2)
+  assert.equal(desk.active.dirty,true)
+  assert.equal(desk.state,'auth')
+  global.localStorage.setItem=()=>{throw Error('full')}
+  desk.change({body:'Bitte als Datei sichern'})
+  assert.equal(desk.state,'error')
+  assert.equal(desk.problems[0].body,'Bitte als Datei sichern')
+})
+
+test('forbidden POST pauses all writes and preserves drafts for the same account',async()=>{
+  const send=global.fetch
+  const desk=shelf()
+  await tick()
+  let calls=0
+  global.fetch=async()=>{calls++;return new Response(null,{status:403})}
+  desk.change({body:'ABC',ink:'127'})
+  const first=desk.active.id
+  desk.pick()
+  desk.change({body:'Zweite Geschichte'})
+  await desk.flush()
+  assert.equal(desk.state,'auth')
+  assert.equal(calls,1)
+  desk.change({body:'Noch mehr Text'})
+  global.fetch=send
+  await desk.refresh()
+  await desk.flush()
+  assert.equal(files.size,0)
+  desk.stop()
+  const other=new Shelf('different-owner',true,()=>{})
+  active.push(other)
+  other.init()
+  await tick()
+  assert.equal(other.list().length,0)
+  const reopened=shelf()
+  await tick()
+  assert.equal(reopened.state,'saved')
+  assert.equal(files.size,2)
+  assert.equal(files.get(first).ink,'127')
+  assert.equal(files.get(desk.active.id).body,'Noch mehr Text')
+})
+
+test('a late successful read cannot restart writes after a denied POST',async()=>{
+  const desk=shelf()
+  await tick()
+  const late=Promise.withResolvers()
+  global.fetch=async(_url,init)=>init.body?new Response(null,{status:401}):late.promise
+  const pull=desk.refresh()
+  desk.change({body:'Privat'})
+  await desk.flush()
+  late.resolve(Response.json([{...desk.active,id:'other',body:'Other'}]))
+  await pull
+  assert.equal(desk.state,'auth')
+  assert.equal(desk.connected,false)
+  assert.equal(desk.list().length,1)
+  assert.equal(desk.active.body,'Privat')
+})

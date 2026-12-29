@@ -43,7 +43,7 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
     const row=Math.max(0,Math.floor((hit.top-rect.top+.2)/lh))
     const rows=Math.max(1,Math.round(rect.height/lh))
     const {bell,advance,near,columns}=margin.update({row,x,width,pitch},typing)
-    const moving=!reduced.matches && !app.matches('.focus,.soft')
+    const moving=!reduced.matches && !app.matches('.focus')
     const displacement=body&&moving?travel(x+pitch/2,width,table.clientWidth-paper.offsetWidth-18):0
     if(firstStrike && moving && !advance){
       // Seat the blank sheet at the first printable column before the slug lands.
@@ -69,7 +69,7 @@ export function attachCarriage(el:HTMLTextAreaElement,ring:()=>void,readInk:()=>
       if(moving)pin?.animate([{scale:'1'},{scale:'1.55',filter:'brightness(1.7)'},{scale:'1'}],{duration:480})
     }
     const free=table.clientHeight-machine.clientHeight*.64
-    const initial=Math.max(0,Math.min(lh*5,free*.32))
+    const initial=app.matches('.soft')?0:Math.max(0,Math.min(lh*5,free*.32))
     const gap=moving?Math.max(0,initial-(rows-1)*lh):0
     table.style.setProperty('--paper-gap',gap.toFixed(2)+'px')
     table.style.setProperty('--turned',(-rows*lh%220).toFixed(1)+'px')

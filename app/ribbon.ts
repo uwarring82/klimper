@@ -1,4 +1,4 @@
-import { impression } from './impression'
+import { impression, unpackInk } from './impression'
 
 const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('de',{granularity:'grapheme'}):null
 function* characters(text:string){
@@ -11,6 +11,7 @@ function* characters(text:string){
 // individually rotated inline-blocks. The original editable text remains intact.
 export function typeset(target:HTMLElement,text:string,ink?:string|null,start=0,end=text.length,append=false){
   const fragment=document.createDocumentFragment()
+  const {grades,variants}=unpackInk(ink,text.length)
   if(start>0 && !append)fragment.append(text.slice(0,start))
   let i=start,space=''
   for(const glyph of characters(text.slice(start,end))){
@@ -18,7 +19,7 @@ export function typeset(target:HTMLElement,text:string,ink?:string|null,start=0,
     else{
       if(space){fragment.append(space);space=''}
       const mark=document.createElement('span')
-      const d=impression(glyph.codePointAt(0)!,i,ink?.[i])
+      const d=impression(glyph.codePointAt(0)!,variants[i],grades[i])
       mark.style.cssText='left:'+d.x.toFixed(3)+'em;top:'+d.y.toFixed(3)+'em;opacity:'+d.opacity.toFixed(2)+';-webkit-text-stroke:'+d.bleed.toFixed(4)+'em'
       mark.textContent=glyph
       fragment.append(mark)
@@ -52,7 +53,7 @@ export function attachRibbon(el:HTMLTextAreaElement,contents:Text,readInk:()=>st
     }
     return lo
   }
-  let first=0,last=0,delay=0,previous='',grades=''
+  let first=0,last=0,delay=0,previous='',lastInk=''
   // Append the common single-key case without recreating prior impressions.
   function render(force=false,stamp=-1,flight=0){
     const text=el.value,padding=parseFloat(el.style.paddingTop)||0
@@ -66,11 +67,12 @@ export function attachRibbon(el:HTMLTextAreaElement,contents:Text,readInk:()=>st
     if(force){
       layer.style.width=el.clientWidth+'px'
       const ink=readInk()
+      const old=unpackInk(lastInk,previous.length),current=unpackInk(ink,text.length)
       const append=text.length<=4000 && text.length===previous.length+1 && text.startsWith(previous)
-        && ink?.slice(0,-1)===grades && /[\x20-\x7eÄÖÜäöüß]/.test(text.at(-1)!)
+        && current.grades.slice(0,-1)===old.grades && current.variants.slice(0,-1)===old.variants && /[\x20-\x7eÄÖÜäöüß]/.test(text.at(-1)!)
       typeset(layer,text,ink,append?text.length-1:first,last,append)
       previous=text
-      grades=ink||''
+      lastInk=ink||''
       // Hide just the freshly struck letter until its slug reaches the ribbon.
       if(flight && stamp>=first && stamp<last && stamp===text.length-1)
         layer.lastElementChild?.animate([{visibility:'hidden'},{visibility:'hidden'}],{duration:flight})
